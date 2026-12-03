@@ -51,12 +51,21 @@ class TMDB:
     async def movie(self, movie_id: int) -> dict:
         return await self._get(
             f"/movie/{movie_id}",
-            {"append_to_response": "credits,videos", "include_video_language": "ru,en,null"},
+            {"append_to_response": "credits,videos,external_ids", "include_video_language": "ru,en,null"},
             ttl=86400,
         )
 
-    async def search(self, query: str) -> dict:
-        return await self._get("/search/movie", {"query": query, "include_adult": "false"})
+    async def search(self, query: str, year: int | None = None) -> dict:
+        params = {"query": query, "include_adult": "false"}
+        if year:
+            params["year"] = year
+        return await self._get("/search/movie", params)
+
+    async def search_multi(self, query: str) -> dict:
+        return await self._get("/search/multi", {"query": query, "include_adult": "false"})
+
+    async def person(self, person_id: int) -> dict:
+        return await self._get(f"/person/{person_id}", {"append_to_response": "movie_credits"}, ttl=86400)
 
     async def recommendations(self, movie_id: int) -> dict:
         return await self._get(f"/movie/{movie_id}/recommendations", ttl=86400)

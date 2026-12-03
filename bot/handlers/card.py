@@ -1,15 +1,18 @@
 """Карточка фильма: закладки, оценка, отзыв, похожие, случайный фильм."""
 from html import escape
 
+import httpx
 from aiogram import Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from .. import carousel
 from ..db import DB
+from ..facts import facts_caption, get_facts
 from ..tmdb import TMDB, snapshot
 from ..ui import (
     CardCb,
+    PersonCb,
     RateCb,
     card_caption,
     card_kb,
@@ -40,8 +43,13 @@ async def ask_review(message: Message, state: FSMContext, d: dict, origin: str, 
                  skip_review_kb(d["id"], origin))
 
 
+def back_to_card_kb(mid: int, origin: str) -> list[InlineKeyboardButton]:
+    return [InlineKeyboardButton(text="← К фильму", callback_data=CardCb(action="show", mid=mid, origin=origin).pack())]
+
+
 @router.callback_query(CardCb.filter())
-async def on_card(cb: CallbackQuery, callback_data: CardCb, state: FSMContext, db: DB, tmdb: TMDB) -> None:
+async def on_card(cb: CallbackQuery, callback_data: CardCb, state: FSMContext, db: DB, tmdb: TMDB,
+                  http: httpx.AsyncClient) -> None:
     action, mid, origin = callback_data.action, callback_data.mid, callback_data.origin
     uid, msg = cb.from_user.id, cb.message
 
@@ -88,6 +96,30 @@ async def on_card(cb: CallbackQuery, callback_data: CardCb, state: FSMContext, d
         return
 
     d = await tmdb.movie(mid)
+
+    if action == "actors":
+        cast = d.get("credits", {}).get("cast", [])[:8]
+        if not cast:
+            await cb.answer("TMDB не знает актёров этого фильма", show_alert=True)
+            return
+        rows = []
+        for c in cast:
+            label = c["name"] + (f" — {c['character']}" if c.get("character") else "")
+            rows.append([InlineKeyboardButton(
+                text=label[:60], callback_data=PersonCb(action="open", pid=c["id"], mid=mid, origin=origin).pack())])
+        rows.append(back_to_card_kb(mid, origin))
+        await render(msg, None, f"<b>{_title(d)}</b>\n\n🎭 В ролях — выбери актёра:",
+                     InlineKeyboardMarkup(inline_keyboard=rows))
+        await cb.answer()
+        return
+
+    if action == "facts":
+        await cb.answer("Ищу факты…")
+        facts = await get_facts(d, http, tmdb.redis)
+        kb = InlineKeyboardMarkup(inline_keyboard=[back_to_card_kb(mid, origin)])
+        await render(msg, None, facts_caption(d, facts), kb)
+        return
+
     toast = None
     if action == "want":
         await db.upsert_snapshot(snapshot(d))

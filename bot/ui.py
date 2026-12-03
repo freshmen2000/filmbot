@@ -11,6 +11,7 @@ from aiogram.types import (
     LinkPreviewOptions,
     Message,
     ReplyKeyboardMarkup,
+    SwitchInlineQueryChosenChat,
 )
 
 from .tmdb import IMG_BASE
@@ -48,9 +49,17 @@ class CarCb(CallbackData, prefix="car"):
 
 
 class CardCb(CallbackData, prefix="card"):
-    action: str  # open, want, unwant, watched, review, skiprev, remove, similar, another, back
+    # open, show, want, unwant, watched, review, skiprev, remove, similar, another, actors, facts, back
+    action: str
     mid: int
     origin: str  # car, lib, srch, rnd
+
+
+class PersonCb(CallbackData, prefix="p"):
+    action: str  # open (в этом же сообщении), send (новым сообщением), best, new, films, close
+    pid: int
+    mid: int     # фильм, из которого пришли (0 — ниоткуда)
+    origin: str  # origin карточки этого фильма, чтобы вернуться назад
 
 
 class RateCb(CallbackData, prefix="rate"):
@@ -130,7 +139,7 @@ def trailer_url(d: dict) -> str | None:
 
 def carousel_caption(item: dict, idx: int, total: int) -> str:
     title = f"<b>{escape(item['title'])}</b>" + (f" ({item['year']})" if item["year"] else "")
-    meta = [f"★ {item['rating']}"] + item["genres"]
+    meta = ([f"★ {item['rating']}"] if item["rating"] else []) + item["genres"]
     parts = [title, " · ".join(meta)]
     if item["overview"]:
         parts.append("\n" + escape(item["overview"]))
@@ -181,6 +190,46 @@ def card_caption(d: dict, st: dict | None) -> str:
     return text
 
 
+def life_years(p: dict) -> str:
+    born, died = (p.get("birthday") or "")[:4], (p.get("deathday") or "")[:4]
+    if born and died:
+        return f"{born} — {died}"
+    return f"род. {born}" if born else ""
+
+
+def person_caption(p: dict) -> str:
+    lines = [f"<b>{escape(p.get('name') or 'Без имени')}</b>"]
+    meta = [life_years(p), p.get("place_of_birth") or ""]
+    meta = [m for m in meta if m]
+    if meta:
+        lines.append(escape(" · ".join(meta)))
+    known = sorted(
+        (c for c in p.get("movie_credits", {}).get("cast", []) if c.get("title")),
+        key=lambda c: c.get("vote_count") or 0, reverse=True,
+    )[:3]
+    if known:
+        lines.append("Известен по: " + escape(", ".join(c["title"] for c in known)))
+    head = "\n".join(lines)
+    bio = cut(p.get("biography") or "", max(980 - len(head), 0))
+    return head + (f"\n\n{escape(bio)}" if bio else "")
+
+
+def share_caption(m: dict, bot_username: str) -> str:
+    title = escape(m.get("title") or m.get("original_title") or "Фильм")
+    year = year_of(m)
+    lines = [f"<b>{title}</b>" + (f" ({year})" if year else "")]
+    genres = [GENRES[g] for g in m.get("genre_ids", []) if g in GENRES][:3] or \
+        [g["name"] for g in m.get("genres", [])][:3]
+    meta = ([f"★ {m.get('vote_average', 0):.1f}"] if m.get("vote_count") else []) + genres
+    if meta:
+        lines.append(" · ".join(meta))
+    overview = cut(m.get("overview") or "", 400)
+    if overview:
+        lines.append("\n" + escape(overview))
+    lines.append(f"\n🐈‍⬛ Нашёл в @{bot_username}")
+    return "\n".join(lines)
+
+
 # --- клавиатуры ------------------------------------------------------------
 
 
@@ -218,6 +267,12 @@ def card_kb(d: dict, st: dict | None, origin: str) -> InlineKeyboardMarkup:
         second.append(InlineKeyboardButton(text="▶️ Трейлер", url=url))
     second.append(btn("🎯 Похожие", "similar"))
     rows.append(second)
+    rows.append([btn("🎭 Актёры", "actors"), btn("💡 Факты", "facts")])
+    rows.append([InlineKeyboardButton(
+        text="📤 Поделиться",
+        switch_inline_query_chosen_chat=SwitchInlineQueryChosenChat(
+            query=f"m:{mid}", allow_user_chats=True, allow_group_chats=True, allow_channel_chats=False),
+    )])
 
     if st and st["status"] == "watched":
         rows.append([btn("🗑 Удалить из моих фильмов", "remove")])

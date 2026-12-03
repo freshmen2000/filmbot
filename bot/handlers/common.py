@@ -1,12 +1,14 @@
 import logging
 
 from aiogram import F, Router
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import ErrorEvent, Message
 
-from ..tmdb import TMDBError
-from ..ui import BTN_SEARCH, MAIN_MENU, NO_PREVIEW
+from ..db import DB
+from ..tmdb import TMDB, TMDBError
+from ..ui import BTN_SEARCH, MAIN_MENU, NO_PREVIEW, send_card
+from .taste import start_kb as taste_start_kb
 
 log = logging.getLogger(__name__)
 router = Router(name="common")
@@ -23,12 +25,18 @@ START_TEXT = (
 
 HELP_TEXT = (
     "<b>Как пользоваться</b>\n\n"
-    "Напиши название фильма — я найду его. Или выбери кнопку в меню внизу.\n\n"
+    "Напиши название фильма или имя актёра — я найду. Или выбери кнопку в меню внизу.\n\n"
+    "Чтобы поделиться фильмом, нажми «📤 Поделиться» в карточке — или набери @KinoKot4u_bot "
+    "и название фильма в любом чате.\n\n"
     "Команды:\n"
     "/start — главное меню\n"
     "/search — найти фильм\n"
     "/random — случайный фильм\n"
     "/list — мои фильмы\n"
+    "/foryou — подборка для тебя\n"
+    "/taste — настроить вкус\n"
+    "/import — добавить список фильмов текстом\n"
+    "/vote — голосование «что смотрим» (в беседе)\n"
     "/itogi — Кино-итоги месяца\n"
     "/settings — настройки\n"
     "/privacy — какие данные я храню\n"
@@ -52,9 +60,24 @@ ABOUT_TEXT = (
 
 
 @router.message(CommandStart())
-async def cmd_start(message: Message, state: FSMContext) -> None:
+async def cmd_start(message: Message, state: FSMContext, command: CommandObject, db: DB, tmdb: TMDB) -> None:
     await state.set_state(None)
+    args = command.args or ""
+    if args.startswith("m_") and args[2:].isdigit():
+        # Пришли по ссылке «Открыть в КиноКоте» из поделённой карточки
+        await message.answer("Привет! Вот фильм, которым с тобой поделились 🎬", reply_markup=MAIN_MENU)
+        d = await tmdb.movie(int(args[2:]))
+        await send_card(message, d, await db.get_status(message.from_user.id, d["id"]), "srch")
+        return
+    if message.chat.type != "private":
+        await message.answer("Привет, беседа! 🍿 Напишите /vote — предложу 5 фильмов на вечер, "
+                             "а вы проголосуете. Остальное умею в личке: @" + (await message.bot.me()).username)
+        return
     await message.answer(START_TEXT, reply_markup=MAIN_MENU)
+    counts = await db.library_counts(message.from_user.id)
+    if not counts["want"] and not counts["watched"]:
+        await message.answer("Хочешь, чтобы подборки сразу попадали в цель? Оцени несколько известных фильмов:",
+                             reply_markup=taste_start_kb())
 
 
 @router.message(Command("help"))

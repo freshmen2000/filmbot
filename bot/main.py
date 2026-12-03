@@ -7,7 +7,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.redis import RedisStorage
-from aiogram.types import BotCommand
+from aiogram.types import BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats
 from redis.asyncio import Redis
 
 from .config import load_config
@@ -17,12 +17,19 @@ from .handlers.common import on_error
 from .middlewares import ThrottleMiddleware, UserMiddleware
 from .tmdb import TMDB
 
+GROUP_COMMANDS = [
+    BotCommand(command="vote", description="Что смотрим вечером? Голосование"),
+]
+
 COMMANDS = [
     BotCommand(command="start", description="Главное меню"),
     BotCommand(command="mood", description="Фильм под настроение"),
     BotCommand(command="search", description="Найти фильм"),
     BotCommand(command="random", description="Случайный фильм"),
     BotCommand(command="list", description="Мои фильмы"),
+    BotCommand(command="foryou", description="Подборка для тебя"),
+    BotCommand(command="taste", description="Настроить вкус"),
+    BotCommand(command="import", description="Импорт списка фильмов"),
     BotCommand(command="itogi", description="Кино-итоги месяца"),
     BotCommand(command="settings", description="Настройки"),
     BotCommand(command="help", description="Помощь"),
@@ -52,7 +59,8 @@ async def main() -> None:
     dp.errors.register(on_error)
     dp.include_routers(*routers)
 
-    await bot.set_my_commands(COMMANDS)
+    await bot.set_my_commands(COMMANDS, scope=BotCommandScopeAllPrivateChats())
+    await bot.set_my_commands(GROUP_COMMANDS, scope=BotCommandScopeAllGroupChats())
     me = await bot.get_me()
     log.info("Запущен @%s", me.username)
     try:

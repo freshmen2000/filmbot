@@ -108,6 +108,26 @@ class DB:
             user_id, tmdb_id, review,
         )
 
+    async def add_taste(self, user_id: int, tmdb_id: int, rating: int | None) -> bool:
+        """Оценка из онбординга или импорта: без watched_at, чтобы не попасть в итоги месяца.
+        Существующую запись не трогает. Возвращает True, если фильм добавлен."""
+        result = await self.pool.execute(
+            """
+            INSERT INTO user_movies (user_id, tmdb_id, status, rating) VALUES ($1, $2, 'watched', $3)
+            ON CONFLICT (user_id, tmdb_id) DO NOTHING
+            """,
+            user_id, tmdb_id, rating,
+        )
+        return result.endswith("1")
+
+    async def top_rated_ids(self, user_id: int, limit: int = 5) -> list[int]:
+        rows = await self.pool.fetch(
+            """SELECT tmdb_id FROM user_movies
+                WHERE user_id = $1 AND status = 'watched' AND rating >= 8
+                ORDER BY rating DESC, COALESCE(watched_at, added_at) DESC LIMIT $2""",
+            user_id, limit)
+        return [r["tmdb_id"] for r in rows]
+
     async def remove(self, user_id: int, tmdb_id: int) -> None:
         await self.pool.execute(
             "DELETE FROM user_movies WHERE user_id = $1 AND tmdb_id = $2", user_id, tmdb_id,
