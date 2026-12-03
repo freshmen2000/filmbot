@@ -1,0 +1,23 @@
+{
+  "log": { "loglevel": "warning" },
+  "inbounds": [
+    { "tag": "http-in", "listen": "0.0.0.0", "port": 8080, "protocol": "http" }
+  ],
+  "outbounds": [{
+    "tag": "vps-nl",
+    "protocol": "vless",
+    "settings": {
+      "vnext": [{
+        "address": "213.193.199.84", "port": 443,
+        "users": [{ "id": "${XRAY_UUID_BOT}", "encryption": "none", "flow": "xtls-rprx-vision" }]
+      }]
+    },
+    "streamSettings": {
+      "network": "tcp", "security": "reality",
+      "realitySettings": {
+        "serverName": "${XRAY_SNI}", "fingerprint": "firefox",
+        "publicKey": "${XRAY_PUB}", "shortId": "${XRAY_SID}"
+      }
+    }
+  }]
+}

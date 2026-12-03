@@ -1,0 +1,97 @@
+import json
+import logging
+import random
+
+import httpx
+from redis.asyncio import Redis
+
+log = logging.getLogger(__name__)
+
+IMG_BASE = "https://image.tmdb.org/t/p/w500"
+
+
+class TMDBError(Exception):
+    """TMDB недоступен или вернул ошибку."""
+
+
+class TMDB:
+    BASE_URL = "https://api.themoviedb.org/3"
+
+    def __init__(self, token: str, proxy: str | None, redis: Redis):
+        self.client = httpx.AsyncClient(
+            base_url=self.BASE_URL,
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            proxy=proxy,
+            timeout=15,
+        )
+        self.redis = redis
+
+    async def close(self) -> None:
+        await self.client.aclose()
+
+    async def _get(self, path: str, params: dict | None = None, ttl: int = 3600) -> dict:
+        params = {"language": "ru-RU", **(params or {})}
+        key = "tmdb:" + path + "?" + "&".join(f"{k}={params[k]}" for k in sorted(params))
+        cached = await self.redis.get(key)
+        if cached:
+            return json.loads(cached)
+        try:
+            resp = await self.client.get(path, params=params)
+            resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            log.warning("TMDB %s: %s", path, exc)
+            raise TMDBError(str(exc)) from exc
+        data = resp.json()
+        await self.redis.set(key, json.dumps(data), ex=ttl)
+        return data
+
+    async def discover(self, params: dict, page: int = 1) -> dict:
+        return await self._get("/discover/movie", {**params, "page": page})
+
+    async def movie(self, movie_id: int) -> dict:
+        return await self._get(
+            f"/movie/{movie_id}",
+            {"append_to_response": "credits,videos", "include_video_language": "ru,en,null"},
+            ttl=86400,
+        )
+
+    async def search(self, query: str) -> dict:
+        return await self._get("/search/movie", {"query": query, "include_adult": "false"})
+
+    async def recommendations(self, movie_id: int) -> dict:
+        return await self._get(f"/movie/{movie_id}/recommendations", ttl=86400)
+
+    async def random_movie(self, exclude: set[int]) -> dict | None:
+        params = {"sort_by": "popularity.desc", "vote_average.gte": 7, "vote_count.gte": 1000,
+                  "include_adult": "false"}
+        for _ in range(3):
+            data = await self.discover(params, page=random.randint(1, 20))
+            candidates = [m for m in data.get("results", [])
+                          if m["id"] not in exclude and m.get("poster_path")]
+            if candidates:
+                return random.choice(candidates)
+        return None
+
+
+def snapshot(d: dict) -> dict:
+    """Сжимает ответ /movie/{id} до записи movie_snapshots."""
+    crew = d.get("credits", {}).get("crew", [])
+    cast = d.get("credits", {}).get("cast", [])[:5]
+    director = next((c["name"] for c in crew if c.get("job") == "Director"), None)
+    release = d.get("release_date") or ""
+    return {
+        "tmdb_id": d["id"],
+        "title": d.get("title") or d.get("original_title") or "Без названия",
+        "original_title": d.get("original_title"),
+        "year": int(release[:4]) if release[:4].isdigit() else None,
+        "runtime": d.get("runtime") or None,
+        "genre_ids": [g["id"] for g in d.get("genres", [])],
+        "genre_names": [g["name"] for g in d.get("genres", [])],
+        "countries": d.get("origin_country") or [c["iso_3166_1"] for c in d.get("production_countries", [])],
+        "director": director,
+        "cast_names": [c["name"] for c in cast],
+        "cast_ids": [c["id"] for c in cast],
+        "vote_average": d.get("vote_average"),
+        "vote_count": d.get("vote_count"),
+        "poster_path": d.get("poster_path"),
+    }

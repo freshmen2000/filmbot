@@ -1,0 +1,6 @@
+.env
+.git
+.github
+xray
+__pycache__
+*.pyc

@@ -1,0 +1,92 @@
+-- Схема KinoKot. Применяется при старте бота, все команды идемпотентны.
+-- Таблицы для квиза и Кино-итогов создаются уже в v1, чтобы история копилась с первого дня.
+
+CREATE TABLE IF NOT EXISTS users (
+    id              BIGINT PRIMARY KEY,            -- Telegram user id
+    username        TEXT,
+    first_name      TEXT,
+    language        TEXT,
+    timezone        TEXT NOT NULL DEFAULT 'Europe/Moscow',
+    reports_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    active          BOOLEAN NOT NULL DEFAULT TRUE,  -- FALSE, если пользователь заблокировал бота
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Снимок фильма на момент добавления: нужен итогам (жанры, актёры, длительность)
+-- без повторных запросов к TMDB.
+CREATE TABLE IF NOT EXISTS movie_snapshots (
+    tmdb_id        INTEGER PRIMARY KEY,
+    title          TEXT NOT NULL,
+    original_title TEXT,
+    year           INTEGER,
+    runtime        INTEGER,
+    genre_ids      INTEGER[] NOT NULL DEFAULT '{}',
+    genre_names    TEXT[] NOT NULL DEFAULT '{}',
+    countries      TEXT[] NOT NULL DEFAULT '{}',
+    director       TEXT,
+    cast_names     TEXT[] NOT NULL DEFAULT '{}',
+    cast_ids       INTEGER[] NOT NULL DEFAULT '{}',
+    vote_average   REAL,
+    vote_count     INTEGER,
+    poster_path    TEXT,
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS user_movies (
+    user_id    BIGINT  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    tmdb_id    INTEGER NOT NULL REFERENCES movie_snapshots(tmdb_id),
+    status     TEXT    NOT NULL CHECK (status IN ('want', 'watched')),
+    rating     SMALLINT CHECK (rating BETWEEN 1 AND 10),
+    review     TEXT,
+    added_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    watched_at TIMESTAMPTZ,
+    PRIMARY KEY (user_id, tmdb_id)
+);
+CREATE INDEX IF NOT EXISTS user_movies_status_idx  ON user_movies (user_id, status);
+CREATE INDEX IF NOT EXISTS user_movies_watched_idx ON user_movies (watched_at);
+
+-- Ответы опроса «под настроение»: источник «настроения месяца».
+CREATE TABLE IF NOT EXISTS mood_answers (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    mood       TEXT,
+    company    TEXT,
+    duration   TEXT,
+    era        TEXT,
+    excludes   TEXT[] NOT NULL DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS mood_answers_user_idx ON mood_answers (user_id, created_at);
+
+-- Заготовки под КиноКвиз (v1.2) и Кино-итоги (v1.1).
+CREATE TABLE IF NOT EXISTS quiz_games (
+    id          BIGSERIAL PRIMARY KEY,
+    chat_id     BIGINT NOT NULL,
+    mode        TEXT NOT NULL,
+    pack        TEXT,
+    started_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS quiz_scores (
+    game_id BIGINT NOT NULL REFERENCES quiz_games(id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL,
+    points  INTEGER NOT NULL DEFAULT 0,
+    correct INTEGER NOT NULL DEFAULT 0,
+    place   INTEGER,
+    PRIMARY KEY (game_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+    user_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period   TEXT   NOT NULL,              -- '2026-12' или '2026'
+    sent_at  TIMESTAMPTZ,
+    file_ids TEXT[] NOT NULL DEFAULT '{}',
+    PRIMARY KEY (user_id, period)
+);
+
+CREATE TABLE IF NOT EXISTS media_cache (
+    tmdb_path TEXT PRIMARY KEY,
+    file_id   TEXT NOT NULL
+);

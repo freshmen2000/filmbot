@@ -1,0 +1,62 @@
+# Локальный запуск (devbox): бот + PostgreSQL + Redis + xray-клиент для выхода через VPS.
+# Секреты берутся из .env (см. .env.example). Продакшен позже переедет в k3s.
+services:
+  bot:
+    build: .
+    image: kinokot:dev
+    container_name: filmbot-bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://kinokot:${POSTGRES_PASSWORD}@postgres:5432/kinokot
+      REDIS_URL: redis://redis:6379/0
+      PROXY_URL: http://xray:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      xray:
+        condition: service_started
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: filmbot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kinokot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: kinokot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kinokot -d kinokot"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: filmbot-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  xray:
+    image: ghcr.io/xtls/xray-core:latest
+    container_name: filmbot-xray
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/xray"]
+    command: ["run", "-c", "/etc/xray/config.json"]
+    volumes:
+      - ./xray/config.json:/etc/xray/config.json:ro
+    ports:
+      - "127.0.0.1:8080:8080"   # только для отладки с devbox; бот ходит по внутренней сети compose
+
+volumes:
+  pgdata:
+  redisdata:
