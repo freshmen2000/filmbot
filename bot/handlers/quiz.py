@@ -135,6 +135,12 @@ async def on_quiz(cb: CallbackQuery, callback_data: QuizCb, state: FSMContext, d
     quiz = data.get("quiz")
     value, step = callback_data.value, callback_data.step
 
+    if value == "new":
+        # Кнопка «Подборка под настроение» из итогов или поиска — опрос новым сообщением.
+        await start_quiz(cb.message, state)
+        await cb.answer()
+        return
+
     if value == "restart" or not quiz or quiz.get("step") != step:
         # Нажали кнопку в старом опросе — начинаем заново в этом же сообщении.
         await start_quiz(cb.message, state, edit=True)

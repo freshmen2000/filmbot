@@ -19,6 +19,19 @@ services:
       xray:
         condition: service_started
 
+  worker:
+    image: kinokot:dev          # тот же образ, что у бота
+    container_name: filmbot-worker
+    restart: unless-stopped
+    command: ["python", "-m", "bot.worker"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://kinokot:${POSTGRES_PASSWORD}@postgres:5432/kinokot
+      PROXY_URL: http://xray:8080
+    depends_on:
+      bot:
+        condition: service_started
+
   postgres:
     image: postgres:16-alpine
     container_name: filmbot-postgres

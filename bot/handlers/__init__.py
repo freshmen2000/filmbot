@@ -1,4 +1,4 @@
-from . import card, carousel, common, library, quiz, review, search
+from . import card, carousel, common, library, quiz, reports, review, search
 
 # Порядок важен: кнопки меню и команды раньше всего, свободный текст (поиск) — последним.
 routers = [
@@ -8,5 +8,6 @@ routers = [
     carousel.router,
     card.router,
     library.router,
+    reports.router,
     search.router,
 ]

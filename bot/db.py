@@ -168,6 +168,90 @@ class DB:
         )
         return {**dict(row), "top_genre": genre, "best": dict(best) if best else None}
 
+    # --- Кино-итоги ----------------------------------------------------------
+
+    async def report_data(self, user_id: int, start, end, prev_start) -> dict:
+        """Сырые данные для итогов за период [start, end). Даты — aware datetime."""
+        base = """
+            FROM user_movies um JOIN movie_snapshots s USING (tmdb_id)
+           WHERE um.user_id = $1 AND um.status = 'watched' AND um.watched_at >= $2 AND um.watched_at < $3
+        """
+        async with self.pool.acquire() as c:
+            main = await c.fetchrow(
+                f"""SELECT count(*) AS films, COALESCE(sum(s.runtime), 0) AS minutes,
+                           avg(um.rating) AS avg_rating,
+                           avg(um.rating - s.vote_average) FILTER (WHERE s.vote_count > 50) AS critic,
+                           min(s.year) AS min_year, max(s.year) AS max_year {base}""",
+                user_id, start, end)
+            prev = await c.fetchval(
+                f"SELECT count(*) {base}", user_id, prev_start, start)
+            best = await c.fetchrow(
+                f"""SELECT s.tmdb_id, s.title, s.year, s.genre_names[1] AS genre, um.rating, s.poster_path
+                    {base} AND um.rating IS NOT NULL
+                    ORDER BY um.rating DESC, um.watched_at DESC LIMIT 1""",
+                user_id, start, end)
+            discovery = await c.fetchrow(
+                f"""SELECT s.tmdb_id, s.title, um.rating {base}
+                    AND um.rating >= 8 AND s.vote_count < 3000
+                    ORDER BY s.vote_count ASC LIMIT 1""",
+                user_id, start, end)
+            genre = await c.fetchrow(
+                f"""SELECT g AS name, count(*) AS n {base.replace('JOIN movie_snapshots s USING (tmdb_id)',
+                    'JOIN movie_snapshots s USING (tmdb_id), unnest(s.genre_names) AS g')}
+                    GROUP BY g ORDER BY n DESC LIMIT 1""",
+                user_id, start, end)
+            actor = await c.fetchrow(
+                f"""SELECT a AS name, count(*) AS n {base.replace('JOIN movie_snapshots s USING (tmdb_id)',
+                    'JOIN movie_snapshots s USING (tmdb_id), unnest(s.cast_names) AS a')}
+                    GROUP BY a HAVING count(*) >= 2 ORDER BY n DESC LIMIT 1""",
+                user_id, start, end)
+            countries = await c.fetch(
+                f"""SELECT co AS code, count(*) AS n {base.replace('JOIN movie_snapshots s USING (tmdb_id)',
+                    'JOIN movie_snapshots s USING (tmdb_id), unnest(s.countries) AS co')}
+                    GROUP BY co ORDER BY n DESC""",
+                user_id, start, end)
+            mood = await c.fetchval(
+                """SELECT mode() WITHIN GROUP (ORDER BY mood) FROM mood_answers
+                    WHERE user_id = $1 AND created_at >= $2 AND created_at < $3 AND mood IS NOT NULL""",
+                user_id, start, end)
+            films = await c.fetch(
+                f"SELECT s.title, um.rating {base} ORDER BY um.watched_at", user_id, start, end)
+        return {
+            **dict(main), "prev_films": prev, "best": dict(best) if best else None,
+            "discovery": dict(discovery) if discovery else None,
+            "genre": dict(genre) if genre else None, "actor": dict(actor) if actor else None,
+            "countries": [dict(r) for r in countries], "mood": mood, "film_list": [dict(r) for r in films],
+        }
+
+    async def report_candidates(self) -> list[dict]:
+        rows = await self.pool.fetch(
+            """SELECT u.id, u.timezone, u.created_at,
+                      EXISTS (SELECT 1 FROM user_movies um WHERE um.user_id = u.id) AS has_library
+                 FROM users u WHERE u.active AND u.reports_enabled""")
+        return [dict(r) for r in rows]
+
+    async def report_sent(self, user_id: int, period: str) -> bool:
+        return bool(await self.pool.fetchval(
+            "SELECT sent_at IS NOT NULL FROM reports WHERE user_id = $1 AND period = $2", user_id, period))
+
+    async def mark_report_sent(self, user_id: int, period: str, file_ids: list[str]) -> None:
+        await self.pool.execute(
+            """INSERT INTO reports (user_id, period, sent_at, file_ids) VALUES ($1, $2, now(), $3)
+               ON CONFLICT (user_id, period) DO UPDATE SET sent_at = now(), file_ids = EXCLUDED.file_ids""",
+            user_id, period, file_ids)
+
+    async def deactivate_user(self, user_id: int) -> None:
+        await self.pool.execute("UPDATE users SET active = FALSE WHERE id = $1", user_id)
+
+    async def user_settings(self, user_id: int) -> dict:
+        row = await self.pool.fetchrow("SELECT reports_enabled, timezone FROM users WHERE id = $1", user_id)
+        return dict(row) if row else {"reports_enabled": True, "timezone": "Europe/Moscow"}
+
+    async def toggle_reports(self, user_id: int) -> bool:
+        return await self.pool.fetchval(
+            "UPDATE users SET reports_enabled = NOT reports_enabled WHERE id = $1 RETURNING reports_enabled",
+            user_id)
+
     async def save_mood_answers(self, user_id: int, answers: dict) -> None:
         await self.pool.execute(
             """

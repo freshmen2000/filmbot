@@ -1,6 +1,7 @@
 import asyncio
 import logging
 
+import httpx
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession
@@ -22,6 +23,8 @@ COMMANDS = [
     BotCommand(command="search", description="Найти фильм"),
     BotCommand(command="random", description="Случайный фильм"),
     BotCommand(command="list", description="Мои фильмы"),
+    BotCommand(command="itogi", description="Кино-итоги месяца"),
+    BotCommand(command="settings", description="Настройки"),
     BotCommand(command="help", description="Помощь"),
 ]
 
@@ -35,12 +38,13 @@ async def main() -> None:
     redis = Redis.from_url(cfg.redis_url, decode_responses=True)
     db = await DB.connect(cfg.database_url)
     tmdb = TMDB(cfg.tmdb_token, cfg.proxy_url, redis)
+    http = httpx.AsyncClient(proxy=cfg.proxy_url, timeout=20)  # постеры для итогов
 
     # Бот ходит в Telegram API через тот же прокси (xray → VPS), что и в TMDB.
     session = AiohttpSession(proxy=cfg.proxy_url) if cfg.proxy_url else AiohttpSession()
     bot = Bot(cfg.bot_token, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 
-    dp = Dispatcher(storage=RedisStorage.from_url(cfg.redis_url), db=db, tmdb=tmdb)
+    dp = Dispatcher(storage=RedisStorage.from_url(cfg.redis_url), db=db, tmdb=tmdb, http=http)
     dp.update.outer_middleware(UserMiddleware(db))
     throttle = ThrottleMiddleware(redis)
     dp.message.middleware(throttle)
@@ -55,6 +59,7 @@ async def main() -> None:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
         await tmdb.close()
+        await http.aclose()
         await db.close()
         await redis.aclose()
         await bot.session.close()

@@ -6,6 +6,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Шрифты для картинок «Кино-итогов»: Inter (основной) и DejaVu (запасной, есть кириллица)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-inter fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 

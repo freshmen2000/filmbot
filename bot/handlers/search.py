@@ -8,7 +8,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from ..db import DB
 from ..tmdb import TMDB
-from ..ui import BTN_RANDOM, MENU_TEXTS, CardCb, send_card, year_of
+from ..ui import BTN_RANDOM, MENU_TEXTS, CardCb, QuizCb, send_card, year_of
 
 router = Router(name="search")
 
@@ -33,8 +33,13 @@ async def on_search(message: Message, tmdb: TMDB) -> None:
     data = await tmdb.search(query)
     results = sorted(data.get("results", []), key=lambda m: m.get("popularity", 0), reverse=True)[:MAX_RESULTS]
     if not results:
-        await message.answer(f"По запросу «{escape(query)}» ничего не нашлось 😿\nПопробуй другое написание "
-                             "или оригинальное название.")
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+            text="🎲 Подобрать под настроение", callback_data=QuizCb(step=-1, value="new").pack())]])
+        await message.answer(
+            f"По запросу «{escape(query)}» фильмов не нашлось 😿\n\n"
+            "Если это название — попробуй другое написание или оригинальное. "
+            "А если ты описываешь, что хочется посмотреть, — я пока лучше понимаю короткий опрос:",
+            reply_markup=kb)
         return
     rows = []
     for m in results:
