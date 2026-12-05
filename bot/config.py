@@ -10,6 +10,9 @@ class Config:
     redis_url: str
     proxy_url: str | None
     log_level: str
+    ollama_url: str | None
+    ollama_model: str
+    ollama_timeout: float
 
 
 def _required(name: str) -> str:
@@ -27,4 +30,7 @@ def load_config() -> Config:
         redis_url=os.getenv("REDIS_URL", "redis://redis:6379/0"),
         proxy_url=os.getenv("PROXY_URL") or None,
         log_level=os.getenv("LOG_LEVEL", "INFO"),
+        ollama_url=os.getenv("OLLAMA_URL") or None,
+        ollama_model=os.getenv("OLLAMA_MODEL", "qwen3:8b"),
+        ollama_timeout=float(os.getenv("OLLAMA_TIMEOUT", "45")),
     )

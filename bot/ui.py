@@ -31,7 +31,7 @@ MAIN_MENU = ReplyKeyboardMarkup(
         [KeyboardButton(text=BTN_RANDOM), KeyboardButton(text=BTN_LIBRARY)],
     ],
     resize_keyboard=True,
-    input_field_placeholder="Название фильма или кнопка меню",
+    input_field_placeholder="Название или «комедия как Мальчишник в Вегасе»",
 )
 
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)

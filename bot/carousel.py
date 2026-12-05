@@ -12,14 +12,14 @@ async def next_batch(car: dict, tmdb: TMDB, exclude: set[int]) -> list[dict]:
     """Добирает следующие 5 фильмов без повторов и без фильмов из списков пользователя.
 
     car — состояние карусели в FSM:
-      source = "quiz": params, page, total_pages (выдача /discover постранично)
+      source = "quiz" | "nlq": params, page, total_pages (выдача /discover постранично)
       source = "list": pool, pos (готовый список, например рекомендации)
     """
     shown = set(car.get("shown", []))
     skip = exclude | shown
     batch: list[dict] = []
 
-    if car["source"] == "quiz":
+    if car["source"] in ("quiz", "nlq"):
         for _ in range(MAX_PAGES_PER_BATCH):
             if len(batch) >= BATCH:
                 break

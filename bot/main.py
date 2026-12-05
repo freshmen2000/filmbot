@@ -14,7 +14,9 @@ from .config import load_config
 from .db import DB
 from .handlers import routers
 from .handlers.common import on_error
+from .llm import LLM
 from .middlewares import ThrottleMiddleware, UserMiddleware
+from .nlq import QueryParser
 from .tmdb import TMDB
 
 GROUP_COMMANDS = [
@@ -46,12 +48,15 @@ async def main() -> None:
     db = await DB.connect(cfg.database_url)
     tmdb = TMDB(cfg.tmdb_token, cfg.proxy_url, redis)
     http = httpx.AsyncClient(proxy=cfg.proxy_url, timeout=20)  # постеры для итогов
+    # Локальная LLM для запросов обычными словами. Нет OLLAMA_URL — работает разбор по ключевым словам.
+    llm = LLM(cfg.ollama_url, cfg.ollama_model, cfg.ollama_timeout) if cfg.ollama_url else None
+    nlq = QueryParser(llm, redis)
 
     # Бот ходит в Telegram API через тот же прокси (xray → VPS), что и в TMDB.
     session = AiohttpSession(proxy=cfg.proxy_url) if cfg.proxy_url else AiohttpSession()
     bot = Bot(cfg.bot_token, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 
-    dp = Dispatcher(storage=RedisStorage.from_url(cfg.redis_url), db=db, tmdb=tmdb, http=http)
+    dp = Dispatcher(storage=RedisStorage.from_url(cfg.redis_url), db=db, tmdb=tmdb, http=http, nlq=nlq)
     dp.update.outer_middleware(UserMiddleware(db))
     throttle = ThrottleMiddleware(redis)
     dp.message.middleware(throttle)
@@ -61,13 +66,16 @@ async def main() -> None:
 
     await bot.set_my_commands(COMMANDS, scope=BotCommandScopeAllPrivateChats())
     await bot.set_my_commands(GROUP_COMMANDS, scope=BotCommandScopeAllGroupChats())
+    warmup = asyncio.create_task(nlq.warmup())  # noqa: F841 — держим ссылку, чтобы задачу не собрал GC
     me = await bot.get_me()
-    log.info("Запущен @%s", me.username)
+    log.info("Запущен @%s; LLM: %s", me.username, f"{cfg.ollama_model} @ {cfg.ollama_url}" if llm else "выключена")
     try:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
         await tmdb.close()
         await http.aclose()
+        if llm:
+            await llm.close()
         await db.close()
         await redis.aclose()
         await bot.session.close()

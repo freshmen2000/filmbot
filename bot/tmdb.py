@@ -67,8 +67,18 @@ class TMDB:
     async def person(self, person_id: int) -> dict:
         return await self._get(f"/person/{person_id}", {"append_to_response": "movie_credits"}, ttl=86400)
 
-    async def recommendations(self, movie_id: int) -> dict:
-        return await self._get(f"/movie/{movie_id}/recommendations", ttl=86400)
+    async def recommendations(self, movie_id: int, page: int = 1) -> dict:
+        return await self._get(f"/movie/{movie_id}/recommendations", {"page": page}, ttl=86400)
+
+    async def keywords(self, movie_id: int) -> dict:
+        return await self._get(f"/movie/{movie_id}/keywords", ttl=7 * 86400)
+
+    async def search_keyword(self, query: str) -> dict:
+        # Ключевые слова TMDB — английские, язык ответа не важен.
+        return await self._get("/search/keyword", {"query": query}, ttl=7 * 86400)
+
+    async def search_person(self, query: str) -> dict:
+        return await self._get("/search/person", {"query": query, "include_adult": "false"}, ttl=86400)
 
     async def random_movie(self, exclude: set[int]) -> dict | None:
         params = {"sort_by": "popularity.desc", "vote_average.gte": 7, "vote_count.gte": 1000,
