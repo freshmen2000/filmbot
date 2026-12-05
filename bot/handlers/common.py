@@ -21,7 +21,8 @@ START_TEXT = (
     "• <b>🔍 Найти фильм</b> — или просто напиши название\n"
     "• <b>Опиши словами</b> — «что-нибудь как Интерстеллар, но покороче»\n"
     "• <b>🎰 Случайный фильм</b> — если лень выбирать\n"
-    "• <b>📚 Мои фильмы</b> — закладки, оценки, отзывы"
+    "• <b>📚 Мои фильмы</b> — закладки, оценки, отзывы\n"
+    "• <b>🧠 КиноКвиз</b> — вопросы о кино соло, дуэль с другом и викторина в беседе"
 )
 
 HELP_TEXT = (
@@ -40,6 +41,7 @@ HELP_TEXT = (
     "/foryou — подборка для тебя\n"
     "/taste — настроить вкус\n"
     "/import — добавить список фильмов текстом\n"
+    "/quiz — КиноКвиз: соло, дуэль с другом, в беседе — викторина для всех\n"
     "/vote — голосование «что смотрим» (в беседе)\n"
     "/itogi — Кино-итоги месяца\n"
     "/settings — настройки\n"
@@ -75,7 +77,8 @@ async def cmd_start(message: Message, state: FSMContext, command: CommandObject,
         return
     if message.chat.type != "private":
         await message.answer("Привет, беседа! 🍿 Напишите /vote — предложу 5 фильмов на вечер, "
-                             "а вы проголосуете. Остальное умею в личке: @" + (await message.bot.me()).username)
+                             "а вы проголосуете. А /quiz — КиноКвиз для всех.\n"
+                             "Остальное умею в личке: @" + (await message.bot.me()).username)
         return
     await message.answer(START_TEXT, reply_markup=MAIN_MENU)
     counts = await db.library_counts(message.from_user.id)

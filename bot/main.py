@@ -21,6 +21,9 @@ from .tmdb import TMDB
 
 GROUP_COMMANDS = [
     BotCommand(command="vote", description="Что смотрим вечером? Голосование"),
+    BotCommand(command="quiz", description="КиноКвиз для всех (можно /quiz 10)"),
+    BotCommand(command="quiztop", description="Рейтинг КиноКвиза в беседе"),
+    BotCommand(command="stopquiz", description="Остановить КиноКвиз"),
 ]
 
 COMMANDS = [
@@ -28,6 +31,7 @@ COMMANDS = [
     BotCommand(command="mood", description="Фильм под настроение"),
     BotCommand(command="search", description="Найти фильм"),
     BotCommand(command="random", description="Случайный фильм"),
+    BotCommand(command="quiz", description="КиноКвиз: соло и дуэли"),
     BotCommand(command="list", description="Мои фильмы"),
     BotCommand(command="foryou", description="Подборка для тебя"),
     BotCommand(command="taste", description="Настроить вкус"),
@@ -56,7 +60,8 @@ async def main() -> None:
     session = AiohttpSession(proxy=cfg.proxy_url) if cfg.proxy_url else AiohttpSession()
     bot = Bot(cfg.bot_token, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 
-    dp = Dispatcher(storage=RedisStorage.from_url(cfg.redis_url), db=db, tmdb=tmdb, http=http, nlq=nlq)
+    dp = Dispatcher(storage=RedisStorage.from_url(cfg.redis_url), db=db, tmdb=tmdb, http=http, nlq=nlq,
+                    redis=redis)
     dp.update.outer_middleware(UserMiddleware(db))
     throttle = ThrottleMiddleware(redis)
     dp.message.middleware(throttle)

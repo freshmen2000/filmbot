@@ -4,6 +4,7 @@ from . import (
     common,
     importer,
     inline,
+    kinoquiz,
     library,
     person,
     quiz,
@@ -29,5 +30,6 @@ routers = [
     vote.router,
     library.router,
     reports.router,
+    kinoquiz.router,
     search.router,
 ]

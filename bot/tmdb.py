@@ -70,6 +70,11 @@ class TMDB:
     async def recommendations(self, movie_id: int, page: int = 1) -> dict:
         return await self._get(f"/movie/{movie_id}/recommendations", {"page": page}, ttl=86400)
 
+    async def images(self, movie_id: int) -> dict:
+        # Кадры без надписей приходят с iso_639_1 = null.
+        return await self._get(f"/movie/{movie_id}/images",
+                               {"language": "en-US", "include_image_language": "null"}, ttl=7 * 86400)
+
     async def keywords(self, movie_id: int) -> dict:
         return await self._get(f"/movie/{movie_id}/keywords", ttl=7 * 86400)
 

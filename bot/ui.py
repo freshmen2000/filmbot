@@ -22,13 +22,15 @@ BTN_MOOD = "🎲 Под настроение"
 BTN_SEARCH = "🔍 Найти фильм"
 BTN_RANDOM = "🎰 Случайный фильм"
 BTN_LIBRARY = "📚 Мои фильмы"
+BTN_QUIZ = "🧠 КиноКвиз"
 
-MENU_TEXTS = (BTN_MOOD, BTN_SEARCH, BTN_RANDOM, BTN_LIBRARY)
+MENU_TEXTS = (BTN_MOOD, BTN_SEARCH, BTN_RANDOM, BTN_LIBRARY, BTN_QUIZ)
 
 MAIN_MENU = ReplyKeyboardMarkup(
     keyboard=[
         [KeyboardButton(text=BTN_MOOD), KeyboardButton(text=BTN_SEARCH)],
         [KeyboardButton(text=BTN_RANDOM), KeyboardButton(text=BTN_LIBRARY)],
+        [KeyboardButton(text=BTN_QUIZ)],
     ],
     resize_keyboard=True,
     input_field_placeholder="Название или «комедия как Мальчишник в Вегасе»",
@@ -66,6 +68,18 @@ class RateCb(CallbackData, prefix="rate"):
     mid: int
     value: int  # 0 = отмена
     origin: str
+
+
+class TrivCb(CallbackData, prefix="tq"):
+    action: str  # solo, ans, next, stop
+    v: int = 0   # номер варианта ответа
+
+
+class DuelCb(CallbackData, prefix="dl"):
+    action: str  # accept, ans
+    d: str       # id дуэли
+    q: int = 0   # номер вопроса
+    o: int = 0   # номер варианта
 
 
 class LibCb(CallbackData, prefix="lib"):

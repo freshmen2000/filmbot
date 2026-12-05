@@ -15,9 +15,11 @@ from aiogram.types import (
     InputTextMessageContent,
     LinkPreviewOptions,
 )
+from redis.asyncio import Redis
 
 from ..tmdb import IMG_BASE, TMDB, TMDBError
 from ..ui import cut, share_caption, year_of
+from .kinoquiz import DUEL_QUESTIONS, create_duel, duel_invite_kb, duel_invite_text
 
 router = Router(name="inline")
 
@@ -64,10 +66,31 @@ def poster_result(m: dict, username: str) -> InlineQueryResultPhoto:
     )
 
 
+DUEL_WORDS = {"дуэль", "duel", "вызов", "квиз", "кинодуэль"}
+
+
+async def duel_result(query: InlineQuery, redis: Redis) -> InlineQueryResultArticle:
+    name = query.from_user.first_name or "Киноман"
+    duel_id = await create_duel(redis, query.from_user.id, name)
+    return InlineQueryResultArticle(
+        id=f"duel-{duel_id}",
+        title="⚔️ Вызвать на КиноДуэль",
+        description=f"{DUEL_QUESTIONS} вопросов о кино: кто ответит лучше?",
+        input_message_content=InputTextMessageContent(message_text=duel_invite_text(name), parse_mode="HTML",
+                                                      link_preview_options=LinkPreviewOptions(is_disabled=True)),
+        reply_markup=duel_invite_kb(duel_id),
+    )
+
+
 @router.inline_query()
-async def on_inline(query: InlineQuery, tmdb: TMDB, bot: Bot) -> None:
+async def on_inline(query: InlineQuery, tmdb: TMDB, bot: Bot, redis: Redis) -> None:
     text = query.query.strip()
     me = await bot.me()
+
+    if text.lower() in DUEL_WORDS:
+        # Каждый раз новая дуэль: кэш отключён, результат личный.
+        await query.answer([await duel_result(query, redis)], cache_time=0, is_personal=True)
+        return
 
     if text.startswith("m:") and text[2:].isdigit():
         try:

@@ -281,3 +281,57 @@ class DB:
             user_id, answers.get("mood"), answers.get("company"), answers.get("time"),
             answers.get("era"), answers.get("excl", []),
         )
+
+    # --- КиноКвиз ---------------------------------------------------------
+    # quiz_games: одна игра (беседа, соло или дуэль); quiz_scores: очки каждого участника в игре.
+
+    async def quiz_start(self, chat_id: int, mode: str) -> int:
+        return await self.pool.fetchval(
+            "INSERT INTO quiz_games (chat_id, mode) VALUES ($1, $2) RETURNING id", chat_id, mode)
+
+    async def quiz_finish(self, game_id: int, results: list[tuple[int, int, int]]) -> None:
+        """results: (user_id, points, correct). Места считаются по очкам (одинаковые очки — одно место)."""
+        ordered = sorted(results, key=lambda r: -r[1])
+        places, place, prev = [], 0, None
+        for i, (_, points, _) in enumerate(ordered):
+            if points != prev:
+                place, prev = i + 1, points
+            places.append(place)
+        async with self.pool.acquire() as conn, conn.transaction():
+            await conn.executemany(
+                """INSERT INTO quiz_scores (game_id, user_id, points, correct, place) VALUES ($1, $2, $3, $4, $5)
+                   ON CONFLICT (game_id, user_id) DO UPDATE
+                      SET points = EXCLUDED.points, correct = EXCLUDED.correct, place = EXCLUDED.place""",
+                [(game_id, uid, pts, cor, pl) for (uid, pts, cor), pl in zip(ordered, places, strict=True)])
+            await conn.execute("UPDATE quiz_games SET finished_at = now() WHERE id = $1", game_id)
+
+    async def quiz_chat_top(self, chat_id: int, limit: int = 10) -> list[dict]:
+        rows = await self.pool.fetch(
+            """SELECT s.user_id, COALESCE(u.first_name, 'Игрок') AS name, SUM(s.points) AS points,
+                      COUNT(*) AS games, COUNT(*) FILTER (WHERE s.place = 1) AS wins
+                 FROM quiz_scores s JOIN quiz_games g ON g.id = s.game_id
+                 LEFT JOIN users u ON u.id = s.user_id
+                WHERE g.chat_id = $1 AND g.mode = 'group'
+                GROUP BY s.user_id, u.first_name
+                ORDER BY points DESC, wins DESC LIMIT $2""",
+            chat_id, limit)
+        return [dict(r) for r in rows]
+
+    async def quiz_solo_stats(self, user_id: int) -> dict:
+        row = await self.pool.fetchrow(
+            """SELECT COUNT(*) AS games, COALESCE(MAX(s.correct), 0) AS best, COALESCE(SUM(s.correct), 0) AS total
+                 FROM quiz_scores s JOIN quiz_games g ON g.id = s.game_id
+                WHERE g.mode = 'solo' AND s.user_id = $1""",
+            user_id)
+        return dict(row)
+
+    async def quiz_duel_stats(self, user_id: int) -> dict:
+        row = await self.pool.fetchrow(
+            """SELECT COUNT(*) FILTER (WHERE s.place = 1 AND o.place = 2) AS wins,
+                      COUNT(*) FILTER (WHERE s.place = 2) AS losses,
+                      COUNT(*) FILTER (WHERE s.place = 1 AND o.place = 1) AS draws
+                 FROM quiz_scores s JOIN quiz_games g ON g.id = s.game_id
+                 JOIN quiz_scores o ON o.game_id = s.game_id AND o.user_id <> s.user_id
+                WHERE g.mode = 'duel' AND s.user_id = $1""",
+            user_id)
+        return dict(row)

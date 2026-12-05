@@ -22,7 +22,7 @@ from .ui import COUNTRIES, GENRES, compact, fmt_runtime
 log = logging.getLogger(__name__)
 
 CACHE_TTL = 7 * 86400
-CACHE_VERSION = "v3"  # менять при правке промпта или схемы
+CACHE_VERSION = "v4"  # менять при правке промпта или схемы
 
 GENRE_KEYS = {
     "action": 28, "adventure": 12, "animation": 16, "comedy": 35, "crime": 80,
@@ -79,6 +79,7 @@ intent:
 - similar_to — фильмы, на которые должно быть похоже («как Интерстеллар», «в духе Шерлока»).
   Пиши общеизвестное название, лучше оригинальное.
 - genres — только явно запрошенные жанры. exclude_genres — чего не надо («без ужасов», «только не мелодрамы»).
+  Мелодрама, романтика, «про любовь» = romance; драма = drama — это разные жанры.
 - keywords — 0–4 коротких английских тега темы или сюжета, как ключевые слова TMDB:
   "time travel", "heist", "space", "survival", "revenge", "zombie", "serial killer",
   "based on true story", "road trip", "dystopia". Не дублируй жанры.
