@@ -13,6 +13,8 @@ class Config:
     ollama_url: str | None
     ollama_model: str
     ollama_timeout: float
+    vision_url: str | None
+    admin_ids: frozenset[int]
 
 
 def _required(name: str) -> str:
@@ -33,4 +35,6 @@ def load_config() -> Config:
         ollama_url=os.getenv("OLLAMA_URL") or None,
         ollama_model=os.getenv("OLLAMA_MODEL", "qwen3:8b"),
         ollama_timeout=float(os.getenv("OLLAMA_TIMEOUT", "45")),
+        vision_url=os.getenv("VISION_URL") or None,
+        admin_ids=frozenset(int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x.isdigit()),
     )

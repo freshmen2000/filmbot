@@ -82,6 +82,11 @@ class DuelCb(CallbackData, prefix="dl"):
     o: int = 0   # номер варианта
 
 
+class FrameFbCb(CallbackData, prefix="ff"):
+    s: str  # id поиска (результат лежит в Redis)
+    v: str  # ok — угадал, alt — есть среди вариантов, no — мимо
+
+
 class LibCb(CallbackData, prefix="lib"):
     tab: str  # want, watched, stats
     page: int

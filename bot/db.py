@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from pathlib import Path
 
@@ -335,3 +336,21 @@ class DB:
                 WHERE g.mode = 'duel' AND s.user_id = $1""",
             user_id)
         return dict(row)
+
+    # --- поиск по кадру: обратная связь ---------------------------------------
+
+    async def frame_feedback_add(self, user_id: int, verdict: str, search: dict) -> None:
+        found = search["found"]
+        await self.pool.execute(
+            """INSERT INTO frame_feedback (user_id, verdict, frames_count, sure, top_tmdb_id, top_score, top_best,
+                                           second_score, candidates)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)""",
+            user_id, verdict, search["n"], search["sure"], found[0]["tmdb_id"], found[0]["score"], found[0]["best"],
+            found[1]["score"] if len(found) > 1 else None, json.dumps(found, ensure_ascii=False))
+
+    async def frame_feedback_stats(self) -> list[dict]:
+        rows = await self.pool.fetch(
+            """SELECT verdict, sure, COUNT(*) AS n, AVG(top_score) AS score, AVG(top_best) AS best,
+                      AVG(top_score - COALESCE(second_score, 0)) AS margin
+                 FROM frame_feedback GROUP BY verdict, sure ORDER BY sure DESC, verdict""")
+        return [dict(r) for r in rows]

@@ -90,3 +90,72 @@ CREATE TABLE IF NOT EXISTS media_cache (
     tmdb_path TEXT PRIMARY KEY,
     file_id   TEXT NOT NULL
 );
+
+-- Поиск по кадру (v2.2): отпечатки кадров TMDB моделью SigLIP so400m (1152 измерения).
+-- Нужен образ PostgreSQL с pgvector (pgvector/pgvector:pg16). При смене модели — новая размерность и переиндексация.
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS frame_movies (
+    tmdb_id    INTEGER PRIMARY KEY,
+    title      TEXT NOT NULL,
+    year       INTEGER,
+    frames     INTEGER NOT NULL DEFAULT 0,
+    indexed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS frames (
+    id        BIGSERIAL PRIMARY KEY,
+    tmdb_id   INTEGER NOT NULL REFERENCES frame_movies(tmdb_id) ON DELETE CASCADE,
+    path      TEXT NOT NULL UNIQUE,
+    embedding halfvec(1152) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS frames_tmdb ON frames (tmdb_id);
+CREATE INDEX IF NOT EXISTS frames_hnsw ON frames USING hnsw (embedding halfvec_cosine_ops);
+
+-- Оценки поиска по кадру (v2.2.1): угадал ли бот. По ним считаем точность и подбираем пороги.
+CREATE TABLE IF NOT EXISTS frame_feedback (
+    id           BIGSERIAL PRIMARY KEY,
+    user_id      BIGINT NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    verdict      TEXT NOT NULL CHECK (verdict IN ('ok', 'alt', 'no')),  -- угадал / есть среди вариантов / мимо
+    frames_count SMALLINT NOT NULL,
+    sure         BOOLEAN NOT NULL,             -- бот говорил «похоже, это» (true) или «не уверен» (false)
+    top_tmdb_id  INTEGER NOT NULL,
+    top_score    REAL NOT NULL,
+    top_best     REAL NOT NULL,
+    second_score REAL,
+    candidates   JSONB NOT NULL
+);
+
+-- Кадры из официальных трейлеров (v2.3): какие фильмы уже обработаны.
+CREATE TABLE IF NOT EXISTS trailer_runs (
+    tmdb_id      INTEGER PRIMARY KEY,
+    status       TEXT NOT NULL,          -- ok / no_trailer / no_frames
+    frames       INTEGER NOT NULL DEFAULT 0,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Подсказка по лицам (v2.4): портреты актёров из TMDB → отпечатки ArcFace (512 измерений).
+-- Используются только чтобы поднять в выдаче фильмы с похожим актёром; лица пользователей не сохраняются.
+CREATE TABLE IF NOT EXISTS movie_cast (
+    tmdb_id   INTEGER NOT NULL REFERENCES frame_movies(tmdb_id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL,
+    ord       SMALLINT NOT NULL,
+    PRIMARY KEY (tmdb_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS movie_cast_person ON movie_cast (person_id);
+
+CREATE TABLE IF NOT EXISTS actor_faces (
+    id        BIGSERIAL PRIMARY KEY,
+    person_id INTEGER NOT NULL,
+    path      TEXT NOT NULL UNIQUE,
+    embedding halfvec(512) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS actor_faces_person ON actor_faces (person_id);
+CREATE INDEX IF NOT EXISTS actor_faces_hnsw ON actor_faces USING hnsw (embedding halfvec_cosine_ops);
+
+CREATE TABLE IF NOT EXISTS actor_runs (   -- чьи портреты уже обработаны (в т. ч. без найденного лица)
+    person_id    INTEGER PRIMARY KEY,
+    faces        INTEGER NOT NULL DEFAULT 0,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

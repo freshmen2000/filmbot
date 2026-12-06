@@ -75,6 +75,13 @@ class TMDB:
         return await self._get(f"/movie/{movie_id}/images",
                                {"language": "en-US", "include_image_language": "null"}, ttl=7 * 86400)
 
+    async def videos(self, movie_id: int) -> dict:
+        # Трейлеры на языке оригинала, русском и английском (по умолчанию TMDB отдаёт только язык запроса).
+        return await self._get(f"/movie/{movie_id}/videos", {"include_video_language": "ru,en,null"}, ttl=7 * 86400)
+
+    async def person_images(self, person_id: int) -> dict:
+        return await self._get(f"/person/{person_id}/images", ttl=30 * 86400)
+
     async def keywords(self, movie_id: int) -> dict:
         return await self._get(f"/movie/{movie_id}/keywords", ttl=7 * 86400)
 

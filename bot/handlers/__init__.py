@@ -2,6 +2,7 @@ from . import (
     card,
     carousel,
     common,
+    frames,
     importer,
     inline,
     kinoquiz,
@@ -31,5 +32,6 @@ routers = [
     library.router,
     reports.router,
     kinoquiz.router,
+    frames.router,
     search.router,
 ]

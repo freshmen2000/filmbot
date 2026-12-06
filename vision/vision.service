@@ -1,0 +1,18 @@
+[Unit]
+Description=KinoKot vision (SigLIP на GPU)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/vision
+Environment=HF_HOME=/opt/vision/hf
+Environment=HF_HUB_DISABLE_XET=1
+Environment=VISION_MODEL=ViT-SO400M-14-SigLIP-384
+Environment=VISION_PRETRAINED=webli
+Environment=INSIGHTFACE_HOME=/opt/vision/insightface
+ExecStart=/opt/vision/venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

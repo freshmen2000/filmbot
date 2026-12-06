@@ -1,0 +1,11 @@
+# torch ставится отдельно из индекса PyTorch с CUDA (см. install.sh)
+open_clip_torch>=2.32
+timm>=1.0
+fastapi>=0.115
+uvicorn[standard]>=0.32
+python-multipart>=0.0.18
+pillow>=11
+# Лица (v2.4): детектор + ArcFace. Модели buffalo_l — только для некоммерческого использования.
+insightface>=0.7.3
+onnxruntime-gpu>=1.21
+numpy

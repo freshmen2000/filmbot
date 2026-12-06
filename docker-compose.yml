@@ -2,7 +2,9 @@
 # Секреты берутся из .env (см. .env.example). Продакшен позже переедет в k3s.
 services:
   bot:
-    build: .
+    build:
+      context: .
+      target: app
     image: kinokot:dev
     container_name: filmbot-bot
     restart: unless-stopped
@@ -19,6 +21,24 @@ services:
       xray:
         condition: service_started
 
+  # Разовая задача: кадры из официальных трейлеров для поиска по кадру (запуск — в docstring bot/trailers.py).
+  trailers:
+    build:
+      context: .
+      target: tools
+    image: kinokot-tools:dev
+    profiles: ["tools"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://kinokot:${POSTGRES_PASSWORD}@postgres:5432/kinokot
+      REDIS_URL: redis://redis:6379/0
+      PROXY_URL: http://xray:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   worker:
     image: kinokot:dev          # тот же образ, что у бота
     container_name: filmbot-worker
@@ -33,7 +53,7 @@ services:
         condition: service_started
 
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16   # PostgreSQL 16 + pgvector (поиск по кадру); данные совместимы с postgres:16
     container_name: filmbot-postgres
     restart: unless-stopped
     environment:

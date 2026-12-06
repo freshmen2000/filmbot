@@ -18,6 +18,7 @@ from .llm import LLM
 from .middlewares import ThrottleMiddleware, UserMiddleware
 from .nlq import QueryParser
 from .tmdb import TMDB
+from .vision import Vision
 
 GROUP_COMMANDS = [
     BotCommand(command="vote", description="Что смотрим вечером? Голосование"),
@@ -55,13 +56,14 @@ async def main() -> None:
     # Локальная LLM для запросов обычными словами. Нет OLLAMA_URL — работает разбор по ключевым словам.
     llm = LLM(cfg.ollama_url, cfg.ollama_model, cfg.ollama_timeout) if cfg.ollama_url else None
     nlq = QueryParser(llm, redis)
+    vision = Vision(cfg.vision_url) if cfg.vision_url else None  # поиск по кадру (SigLIP в LXC 120)
 
     # Бот ходит в Telegram API через тот же прокси (xray → VPS), что и в TMDB.
     session = AiohttpSession(proxy=cfg.proxy_url) if cfg.proxy_url else AiohttpSession()
     bot = Bot(cfg.bot_token, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 
     dp = Dispatcher(storage=RedisStorage.from_url(cfg.redis_url), db=db, tmdb=tmdb, http=http, nlq=nlq,
-                    redis=redis)
+                    redis=redis, vision=vision, cfg=cfg)
     dp.update.outer_middleware(UserMiddleware(db))
     throttle = ThrottleMiddleware(redis)
     dp.message.middleware(throttle)
@@ -81,6 +83,8 @@ async def main() -> None:
         await http.aclose()
         if llm:
             await llm.close()
+        if vision:
+            await vision.close()
         await db.close()
         await redis.aclose()
         await bot.session.close()
