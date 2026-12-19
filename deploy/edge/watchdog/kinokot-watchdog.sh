@@ -35,3 +35,23 @@ else
     send "🚨 КиноКот недоступен уже ${FAILS_AT} мин: ${why}. Приложение показывает пользователям «нет связи»."
   fi
 fi
+
+# --- Резервные копии (если на VPS настроен приём копий: /srv/kbackup/files) ---
+BK=/srv/kbackup/files
+if [ -d "$BK" ]; then
+  # Сообщения об ошибках, которые положил devbox (ALERT-*.txt): отправить и удалить
+  for f in "$BK"/ALERT-*.txt; do
+    [ -e "$f" ] || continue
+    send "💾 $(head -c 600 "$f")"
+    rm -f "$f"
+  done
+  # Свежесть: последняя копия базы не старше 26 часов (раз в сутки напоминаем)
+  newest=$(ls -1t "$BK"/kinokot-data-*.dump.age 2>/dev/null | head -1)
+  if [ -n "$newest" ]; then
+    hours=$(( ($(date +%s) - $(stat -c %Y "$newest")) / 3600 ))
+    if [ "$hours" -ge 26 ] && [ "$(cat "$STATE/backup_alerted" 2>/dev/null)" != "$(date +%F)" ]; then
+      send "💾 Резервной копии КиноКота не было уже ${hours} ч. Последняя: $(basename "$newest"). Проверьте на devbox: journalctl -u kinokot-backup"
+      date +%F > "$STATE/backup_alerted"
+    fi
+  fi
+fi
