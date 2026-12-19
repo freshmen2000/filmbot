@@ -1,0 +1,55 @@
+# Caddy на VPS (Москва): вход из интернета для кинокот.рф (punycode xn--h1adblfb2a.xn--p1ai).
+# API живёт дома на devbox; обратный SSH-туннель (autossh с devbox) открывает его на VPS как 127.0.0.1:8090.
+{
+	email __ACME_EMAIL__
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+xn--h1adblfb2a.xn--p1ai {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Документацию API наружу не показываем
+	@docs path /docs* /openapi.json /redoc*
+	respond @docs 404
+
+	handle /v1/* {
+		reverse_proxy 127.0.0.1:8090 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 120s
+			}
+		}
+	}
+	handle /health {
+		reverse_proxy 127.0.0.1:8090
+	}
+
+	# Сайт (пока — страница-заглушка) лежит прямо на VPS и работает, даже когда дом недоступен
+	handle {
+		root * /var/www/kinokot
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Дом недоступен (свет, интернет, перезагрузка): API отвечает понятной ошибкой, сайт работает
+	handle_errors 502 503 504 {
+		@api path /v1/* /health
+		handle @api {
+			header Content-Type application/json
+			respond `{"error":"home_offline"}` 503
+		}
+	}
+
+	log
+}
+
+www.xn--h1adblfb2a.xn--p1ai {
+	redir https://xn--h1adblfb2a.xn--p1ai{uri} permanent
+}

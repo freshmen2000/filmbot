@@ -62,6 +62,9 @@ services:
       DATABASE_URL: postgresql://kinokot:${POSTGRES_PASSWORD}@postgres:5432/kinokot
       REDIS_URL: redis://redis:6379/0
       PROXY_URL: http://xray:8080       # TMDB, картинки, Википедия — как у бота
+      # Доверяем X-Forwarded-For от Caddy, чтобы лимиты считались по IP пользователя, а не прокси.
+      # Порт API открыт только в домашнюю сеть, снаружи к нему ходят только через Caddy.
+      FORWARDED_ALLOW_IPS: "*"
     ports:
       - "192.168.0.128:8090:8080"   # только домашняя сеть; 127.0.0.1:8080 занят xray, 127.0.0.1:8090 — soroka-api
     depends_on:
@@ -71,6 +74,26 @@ services:
         condition: service_healthy
       xray:
         condition: service_started
+
+  # Локальный Caddy — запасной вариант на случай прямого белого IP дома (сейчас не используется:
+  # вход из интернета идёт через VPS, см. deploy/edge). Запуск только явно: --profile edge-local
+  caddy:
+    image: caddy:2
+    container_name: filmbot-caddy
+    profiles: ["edge-local"]
+    restart: unless-stopped
+    env_file: .env                    # ACME_EMAIL — почта для Let's Encrypt
+    ports:
+      - "443:443"
+      - "443:443/udp"                 # HTTP/3
+      - "80:80"                       # получение сертификата и редирект на https
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv/site:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
 
   worker:
     image: kinokot:dev          # тот же образ, что у бота
@@ -126,3 +149,5 @@ services:
 volumes:
   pgdata:
   redisdata:
+  caddy_data:
+  caddy_config:

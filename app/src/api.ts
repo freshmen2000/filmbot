@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { clearSession, saveSession, type Session } from './storage'
 
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://192.168.0.128:8090').replace(/\/$/, '')
+export const API_URL = (import.meta.env.VITE_API_URL || 'https://xn--h1adblfb2a.xn--p1ai').replace(/\/$/, '')
 
 export type Provider = 'telegram' | 'yandex' | 'vk'
 

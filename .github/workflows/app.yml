@@ -28,7 +28,7 @@ jobs:
       - name: Build web
         run: npm run build
         env:
-          VITE_API_URL: ${{ vars.KINOKOT_API_URL || 'http://192.168.0.128:8090' }}
+          VITE_API_URL: ${{ vars.KINOKOT_API_URL || 'https://xn--h1adblfb2a.xn--p1ai' }}
 
       - name: Sync Android
         run: npx cap sync android

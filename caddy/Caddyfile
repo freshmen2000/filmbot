@@ -1,0 +1,44 @@
+# Caddy: HTTPS для КиноКота. Сертификаты Let's Encrypt получает и продлевает сам.
+# кинокот.рф в punycode = xn--h1adblfb2a.xn--p1ai
+{
+	email {$ACME_EMAIL}
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+xn--h1adblfb2a.xn--p1ai {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Документацию API наружу не показываем
+	@docs path /docs* /openapi.json /redoc*
+	respond @docs 404
+
+	handle /v1/* {
+		reverse_proxy api:8080
+	}
+	handle /health {
+		reverse_proxy api:8080
+	}
+
+	# Веб-версия (пока — заглушка из ./site; позже сюда ляжет сборка приложения)
+	handle {
+		root * /srv/site
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
+
+www.xn--h1adblfb2a.xn--p1ai {
+	redir https://xn--h1adblfb2a.xn--p1ai{uri} permanent
+}
