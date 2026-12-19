@@ -3,6 +3,7 @@ import { api, errorText } from '../api'
 import { useNav } from '../nav'
 import { ErrorBox, Loading, Row, useLoad } from '../ui'
 import { t } from '../i18n'
+import { recapSeason, recapYear } from './Recap'
 
 export default function Home() {
   const { push } = useNav()
@@ -41,6 +42,15 @@ export default function Home() {
           <span>📷</span>{t('По кадру')}
         </button>
       </div>
+      {recapSeason() && (
+        <button className="recap-banner" onClick={() => push({ kind: 'recap', year: recapYear() })}>
+          <span className="recap-banner-year">{recapYear()}</span>
+          <span>
+            <b>{t('Ваш {year} в кино', { year: recapYear() })}</b>
+            <small>{t('Кино-итоги года: фильм года, топ, цифры — можно поделиться в сторис')}</small>
+          </span>
+        </button>
+      )}
       {rnd && <p className="error">{rnd}</p>}
       {feed.loading && <Loading />}
       {feed.error && <ErrorBox text={feed.error} onRetry={feed.reload} />}

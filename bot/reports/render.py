@@ -7,6 +7,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from ..lang import is_en, tr
+
 W, H = 1080, 1920
 MARGIN = 88
 
@@ -77,8 +79,11 @@ def _kicker(draw: ImageDraw.ImageDraw, text: str, y: int = 120) -> None:
     draw.text((MARGIN, y), text.upper(), font=font("bold", 30), fill=ACCENT, spacing=4)
 
 
-def _footer(draw: ImageDraw.ImageDraw, page: str) -> None:
-    draw.text((MARGIN, H - 120), "КиноКот · @KinoKot4u_bot", font=font("medium", 30), fill=MUTED)
+FOOTER = "КиноКот · @KinoKot4u_bot"
+
+
+def _footer(draw: ImageDraw.ImageDraw, page: str, text: str | None = None) -> None:
+    draw.text((MARGIN, H - 120), text or FOOTER, font=font("medium", 30), fill=MUTED)
     draw.text((W - MARGIN, H - 120), page, font=font("medium", 30), fill=MUTED, anchor="ra")
 
 
@@ -96,6 +101,10 @@ def _rounded(img: Image.Image, radius: int) -> Image.Image:
     return out
 
 
+def films_word(n: int) -> str:
+    return ("film" if n == 1 else "films") if is_en() else plural(n, "фильм", "фильма", "фильмов")
+
+
 def plural(n: int, one: str, few: str, many: str) -> str:
     n = abs(n) % 100
     if 11 <= n <= 14:
@@ -109,10 +118,10 @@ def plural(n: int, one: str, few: str, many: str) -> str:
 def cover(r: dict, page: str) -> bytes:
     img = _background()
     d = ImageDraw.Draw(img)
-    _kicker(d, f"Кино-итоги · {r['period_label']}")
+    _kicker(d, r.get("kicker") or f"Кино-итоги · {r['period_label']}")
 
     y = 210
-    for line in (f"Твой {r['month_nom']}", "в кино"):
+    for line in r.get("title_lines") or (f"Твой {r['month_nom']}", "в кино"):
         d.text((MARGIN, y), line, font=font("black", 116), fill=INK)
         y += 132
 
@@ -120,12 +129,13 @@ def cover(r: dict, page: str) -> bytes:
     films = r["films"]
     d.text((MARGIN - 8, y), str(films), font=font("black", 400), fill=ACCENT)
     y += 440
-    d.text((MARGIN, y), plural(films, "фильм", "фильма", "фильмов"), font=font("bold", 72), fill=INK)
+    d.text((MARGIN, y), films_word(films), font=font("bold", 72), fill=INK)
     y += 170
 
     if r["minutes"]:
         hours, mins = divmod(r["minutes"], 60)
-        d.text((MARGIN, y), f"{hours} ч {mins} мин в кино", font=font("medium", 54), fill=INK)
+        d.text((MARGIN, y), tr(f"{hours} ч {mins} мин в кино", f"{hours} h {mins} min of film"),
+               font=font("medium", 54), fill=INK)
         y += 84
         if r.get("time_fun"):
             for line in _wrap(d, r["time_fun"], font("regular", 40), W - 2 * MARGIN):
@@ -138,7 +148,7 @@ def cover(r: dict, page: str) -> bytes:
                             outline=ACCENT, width=3)
         d.text((MARGIN + 40, y + 75), r["delta_text"], font=font("medium", 40), fill=ACCENT, anchor="lm")
 
-    _footer(d, page)
+    _footer(d, page, r.get("footer"))
     return _to_bytes(img)
 
 
@@ -146,7 +156,7 @@ def film_of_month(r: dict, poster: Image.Image | None, page: str) -> bytes:
     img = _background()
     d = ImageDraw.Draw(img)
     best = r["best"]
-    _kicker(d, "Фильм месяца")
+    _kicker(d, r.get("best_kicker", "Фильм месяца"))
 
     pw, ph = 600, 900
     px, py = (W - pw) // 2, 200
@@ -169,25 +179,27 @@ def film_of_month(r: dict, poster: Image.Image | None, page: str) -> bytes:
     if meta:
         d.text((W // 2, y + 6), meta, font=font("medium", 40), fill=MUTED, anchor="ma")
         y += 70
-    d.text((W // 2, y + 20), f"твоя оценка {best['rating']}/10", font=font("bold", 52), fill=ACCENT, anchor="ma")
+    d.text((W // 2, y + 20), tr(f"твоя оценка {best['rating']}/10", f"your rating {best['rating']}/10"),
+           font=font("bold", 52), fill=ACCENT, anchor="ma")
 
     if r.get("discovery"):
         disc = r["discovery"]
         box_top = H - 330
         d.rounded_rectangle([MARGIN, box_top, W - MARGIN, box_top + 160], 28, fill=None,
                             outline=MUTED, width=2)
-        d.text((MARGIN + 40, box_top + 30), "ОТКРЫТИЕ МЕСЯЦА", font=font("bold", 28), fill=MUTED)
+        d.text((MARGIN + 40, box_top + 30), r.get("discovery_label", "ОТКРЫТИЕ МЕСЯЦА"), font=font("bold", 28),
+               fill=MUTED)
         line = _wrap(d, f"{disc['title']} — {disc['rating']}/10", font("bold", 44), W - 2 * MARGIN - 80, 1)[0]
         d.text((MARGIN + 40, box_top + 80), line, font=font("bold", 44), fill=INK)
 
-    _footer(d, page)
+    _footer(d, page, r.get("footer"))
     return _to_bytes(img)
 
 
 def numbers(r: dict, page: str) -> bytes:
     img = _background()
     d = ImageDraw.Draw(img, "RGBA")
-    _kicker(d, "Цифры месяца")
+    _kicker(d, r.get("numbers_kicker", "Цифры месяца"))
 
     cards = [c for c in r["cards"] if c]
     y = 210
@@ -204,7 +216,7 @@ def numbers(r: dict, page: str) -> bytes:
             d.text((MARGIN + 44, y + 162), note_line, font=font("medium", 34), fill=ACCENT)
         y += card_h + gap
 
-    _footer(d, page)
+    _footer(d, page, r.get("footer"))
     return _to_bytes(img)
 
 
@@ -212,9 +224,9 @@ def short(r: dict) -> bytes:
     """Один слайд для месяца с 1–2 фильмами."""
     img = _background()
     d = ImageDraw.Draw(img)
-    _kicker(d, f"Кино-итоги · {r['period_label']}")
+    _kicker(d, r.get("kicker") or f"Кино-итоги · {r['period_label']}")
     y = 240
-    for line in (f"Твой {r['month_nom']}", "в кино"):
+    for line in r.get("title_lines") or (f"Твой {r['month_nom']}", "в кино"):
         d.text((MARGIN, y), line, font=font("black", 116), fill=INK)
         y += 132
     y += 100
@@ -223,10 +235,49 @@ def short(r: dict) -> bytes:
             d.text((MARGIN, y), line, font=font("black", 64), fill=INK)
             y += 78
         if f.get("rating"):
-            d.text((MARGIN, y), f"твоя оценка {f['rating']}/10", font=font("bold", 44), fill=ACCENT)
+            d.text((MARGIN, y), tr(f"твоя оценка {f['rating']}/10", f"your rating {f['rating']}/10"),
+                   font=font("bold", 44), fill=ACCENT)
             y += 70
         y += 60
-    d.text((MARGIN, y + 20), "Посмотри ещё пару фильмов —", font=font("medium", 42), fill=MUTED)
-    d.text((MARGIN, y + 80), "и итоги станут интереснее", font=font("medium", 42), fill=MUTED)
-    _footer(d, "1/1")
+    d.text((MARGIN, y + 20), tr("Посмотри ещё пару фильмов —", "Watch a couple more films —"),
+           font=font("medium", 42), fill=MUTED)
+    d.text((MARGIN, y + 80), tr("и итоги станут интереснее", "and your recap gets better"),
+           font=font("medium", 42), fill=MUTED)
+    _footer(d, "1/1", r.get("footer"))
+    return _to_bytes(img)
+
+
+def top_films(r: dict, posters: list[Image.Image | None], page: str) -> bytes:
+    """Топ фильмов периода: до 5 строк «место · постер · название · оценка»."""
+    img = _background()
+    d = ImageDraw.Draw(img, "RGBA")
+    _kicker(d, r.get("top_kicker", "Топ года"))
+    rows = r["top"][:5]
+    y, pw, ph = 220, 167, 250
+    for i, (f, poster) in enumerate(zip(rows, posters, strict=False), start=1):
+        d.rounded_rectangle([MARGIN, y, W - MARGIN, y + ph + 20], 32, fill=CARD)
+        d.text((MARGIN + 40, y + ph // 2 + 10), str(i), font=font("black", 96), fill=ACCENT, anchor="lm")
+        px = MARGIN + 140
+        if poster is not None:
+            p = _rounded(poster.convert("RGB").resize((pw, ph), Image.LANCZOS), 18)
+            img.paste(p, (px, y + 10), p)
+            d = ImageDraw.Draw(img, "RGBA")
+        else:
+            d.rounded_rectangle([px, y + 10, px + pw, y + 10 + ph], 18, fill=(40, 36, 80))
+        tx, tw = px + pw + 40, W - MARGIN - (px + pw + 40) - 30
+        lines = _wrap(d, f["title"], font("black", 50), tw, 2)
+        ty = y + (40 if len(lines) == 1 else 14)
+        for line in lines:
+            d.text((tx, ty), line, font=font("black", 50), fill=INK)
+            ty += 62
+        meta = " · ".join(str(x) for x in (f.get("year"),) if x)
+        if meta:
+            d.text((tx, ty + 4), meta, font=font("medium", 34), fill=MUTED)
+            ty += 50
+        if f.get("rating"):
+            d.text((tx, ty + 14), f"★ {f['rating']}/10", font=font("bold", 40), fill=ACCENT)
+        y += ph + 20 + 24
+        if y + ph > H - 180:
+            break
+    _footer(d, page, r.get("footer"))
     return _to_bytes(img)

@@ -10,6 +10,7 @@ import Movie from './screens/Movie'
 import Person from './screens/Person'
 import Profile from './screens/Profile'
 import Quiz from './screens/Quiz'
+import Recap, { recapYear } from './screens/Recap'
 import Results from './screens/Results'
 import Search from './screens/Search'
 import { initNotifications } from './notify'
@@ -33,6 +34,8 @@ function PageView({ page }: { page: Page }) {
       return <Mood />
     case 'frames':
       return <Frames />
+    case 'recap':
+      return <Recap year={page.year} />
     case 'results':
       return <Results title={page.title} summary={page.summary} items={page.items} cursor={page.cursor} />
   }
@@ -47,6 +50,7 @@ function Shell() {
     void initNotifications((extra) => {
       if (extra.movie_id) push({ kind: 'movie', id: extra.movie_id })
       else if (extra.kind === 'quiz') setTab('quiz')
+      else if (extra.kind === 'recap') push({ kind: 'recap', year: recapYear() })
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

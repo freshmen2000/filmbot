@@ -14,6 +14,8 @@ const KEY = 'kinokot.notify'
 const FIRST_ID = 1000
 const COUNT = 4
 const CHANNEL = 'kinokot-tips'
+// Язык + версия расписания: при смене любого из них уже запланированные уведомления пересоздаются
+const PLAN_TAG = () => `${lang()}:2`
 
 export const notificationsSupported = () => Capacitor.isNativePlatform()
 
@@ -41,9 +43,9 @@ export async function scheduleDigest(force = false): Promise<void> {
   try {
     const perm = await LocalNotifications.checkPermissions()
     if (perm.display !== 'granted') return
-    // Сменили язык — тексты уже запланированных уведомлений устарели
+    // Сменили язык или обновили приложение с новыми типами уведомлений — пересоздаём расписание
     const { value: plannedLang } = await Preferences.get({ key: KEY + '.lang' })
-    if (plannedLang !== lang()) force = true
+    if (plannedLang !== PLAN_TAG()) force = true
     const pending = await ids()
     if (!force && pending.length >= 2) return
     await cancelAll()
@@ -75,7 +77,7 @@ export async function scheduleDigest(force = false): Promise<void> {
         : []
     })
     if (notifications.length) await LocalNotifications.schedule({ notifications })
-    await Preferences.set({ key: KEY + '.lang', value: lang() })
+    await Preferences.set({ key: KEY + '.lang', value: PLAN_TAG() })
   } catch {
     // нет сети или плагин недоступен — попробуем при следующем открытии
   }

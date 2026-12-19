@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { api, errorText, type Item } from '../api'
 import { useNav } from '../nav'
+import { recapYear } from './Recap'
 import { ErrorBox, Loading, MovieTile, useLoad } from '../ui'
 import { t } from '../i18n'
 
 export default function Library() {
-  const { setTab } = useNav()
+  const { setTab, push } = useNav()
   const [status, setStatus] = useState<'want' | 'watched'>('want')
   const lib = useLoad(() => api.library(status), [status])
   const stats = useLoad(() => api.libraryStats())
@@ -61,6 +62,9 @@ export default function Library() {
             </div>
           )}
           {s.top_genre && <p className="muted full">{t('Любимый жанр: {g}', { g: s.top_genre })}</p>}
+          <button className="btn small ghost full" onClick={() => push({ kind: 'recap', year: recapYear() })}>
+            {t('🎬 Кино-итоги {year}', { year: recapYear() })}
+          </button>
         </section>
       )}
       {lib.data?.shared_with_bot && <p className="fine">{t('🔗 Общий список с ботом @KinoKot4u_bot')}</p>}

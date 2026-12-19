@@ -10,6 +10,7 @@ export type Page =
   | { kind: 'person'; id: number }
   | { kind: 'mood' }
   | { kind: 'frames' }
+  | { kind: 'recap'; year: number }
   | { kind: 'results'; title: string; summary?: string | null; items: Item[]; cursor: string | null }
 
 interface NavCtx {

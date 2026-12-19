@@ -154,7 +154,7 @@ export interface Room {
 
 export interface DigestItem {
   date: string
-  kind: 'pick' | 'anniversary' | 'quiz'
+  kind: 'pick' | 'anniversary' | 'quiz' | 'recap'
   movie_id: number | null
   title: string
   body: string
@@ -358,6 +358,8 @@ export const api = {
   roomLeave: (code: string) => authed<{ ok: boolean }>(`/v1/rooms/${encodeURIComponent(code)}/leave`, { method: 'POST' }),
   roomKick: (code: string, player: number) =>
     authed<Room>(`/v1/rooms/${encodeURIComponent(code)}/kick`, { method: 'POST', body: JSON.stringify({ player }) }),
+
+  recap: (year: number) => authed<{ year: number; films: number; slides: string[] }>(`/v1/recap/${year}`),
 
   digest: (dates: string[]) => authed<{ items: DigestItem[] }>(`/v1/digest?dates=${dates.join(',')}`),
 

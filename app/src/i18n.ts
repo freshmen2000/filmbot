@@ -295,6 +295,21 @@ const EN: Record<string, string> = {
   'Открой КиноКот → Квиз → Онлайн с друзьями и введи код {code}': 'Open KinoKot → Quiz → Online with friends and enter the code {code}',
   'Нет связи — переподключаюсь…': 'Connection lost — reconnecting…',
 
+  // кино-итоги
+  'Собираю ваши итоги…': 'Putting your recap together…',
+  'Кино-итоги {year}': 'KinoKot recap {year}',
+  '🎬 Кино-итоги {year}': '🎬 KinoKot recap {year}',
+  'Пока нечего подводить: отметьте фильмы, которые посмотрели в этом году, — в их карточке «Посмотрели? Оцените».':
+    'Nothing to sum up yet: mark the films you watched this year — on a film page, “Seen it? Rate it”.',
+  'Мои кино-итоги {year}': 'My {year} in film',
+  'Закрыть': 'Close',
+  'Дальше': 'Next',
+  '📤 Поделиться': '📤 Share',
+  'Все слайды': 'All slides',
+  'Ваш {year} в кино': 'Your {year} in film',
+  'Кино-итоги года: фильм года, топ, цифры — можно поделиться в сторис':
+    'Your year recap: film of the year, top picks and numbers — ready to share',
+
   // результаты и поиск
   'Ничего не нашлось 😿': 'Nothing found 😿',
   'Название, актёр или «что-то как…»': 'Title, actor or “something like…”',

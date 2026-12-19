@@ -71,7 +71,7 @@ export default function Movie({ id }: { id: number }) {
           </div>
         </div>
 
-        {m.tagline && <p className="tagline">«{m.tagline}»</p>}
+        {m.tagline && <p className="tagline">«{m.tagline.replace(/^[«"„“'\s]+|[»"“”'\s]+$/g, '')}»</p>}
 
         <div className="actions-row">
           {m.trailer && (

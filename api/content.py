@@ -5,6 +5,7 @@
 """
 import asyncio
 import base64
+import hashlib
 import html
 import json
 import logging
@@ -12,7 +13,7 @@ import random
 import re
 import secrets
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -31,6 +32,8 @@ from bot.handlers.quiz import build_params as mood_params
 from bot.handlers.search import fallback_search
 from bot.lang import is_en, tr
 from bot.nlq import QueryParser, build_selection, has_filters, is_descriptive, norm_title
+from bot.reports.render import films_word
+from bot.reports.year import build_year, render_year
 from bot.tmdb import TMDB, TMDBError, snapshot
 from bot.trivia import Question, make_question
 from bot.ui import COUNTRIES, GENRES, compact, year_of
@@ -438,6 +441,38 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
         return {"items": items, "next_page": page + 1 if len(rows) > PAGE else None,
                 "counts": await deps.db.library_counts(uid), "shared_with_bot": uid > 0}
 
+    # --- кино-итоги года -----------------------------------------------------------------
+
+    @r.get("/recap/{year}")
+    async def recap(year: int, account: Account):
+        """Слайды «Кино-итоги года» (JPEG 1080×1920 в base64). Без просмотренных фильмов — пустой список."""
+        if not 2020 <= year <= datetime.now().year:
+            raise AuthError("bad_year")
+        uid = await library_uid(account)
+        tz = await deps.db.pool.fetchval("SELECT timezone FROM users WHERE id = $1", uid) or "Europe/Moscow"
+        r = await build_year(deps.db, uid, year, tz,
+                             genre_name=lambda g: (genre_names([g]) or [g])[0],
+                             country_name=lambda c: COUNTRIES.get(c, c))
+        if r is None:
+            return {"year": year, "films": 0, "slides": []}
+        if is_en():  # названия в библиотеке сохранены по-русски — для английских слайдов берём из TMDB
+            async def en_title(item: dict | None) -> None:
+                if item:
+                    try:
+                        item["title"] = (await deps.tmdb.movie(item["tmdb_id"])).get("title") or item["title"]
+                    except TMDBError:
+                        pass
+            await asyncio.gather(*(en_title(x) for x in [r["best"], r["discovery"], *r["top"]]))
+        key = "recap:v1:" + hashlib.sha1(json.dumps(r, sort_keys=True, default=str).encode()).hexdigest()
+        cached = await deps.redis.get(key)
+        if cached:
+            return json.loads(cached)
+        slides = await render_year(r, deps.http)
+        out = {"year": year, "films": r["films"],
+               "slides": [base64.b64encode(x).decode() for x in slides]}
+        await deps.redis.set(key, json.dumps(out), ex=6 * 3600)
+        return out
+
     @r.get("/library/stats")
     async def library_stats(account: Account):
         uid = await library_uid(account)
@@ -624,10 +659,27 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
                 continue
         seen: set[int] = set(await library_ids(account))
         out = []
+        recap_done = False
         for i, day in enumerate(days):
             entry = None
             try:
-                if i % 3 == 1:
+                # С 20 декабря по 15 января первое уведомление — «Кино-итоги готовы» (если в году есть просмотры)
+                ry = day.year if day.month == 12 else day.year - 1
+                if not recap_done and account is not None and (
+                        (day.month == 12 and day.day >= 20) or (day.month == 1 and day.day <= 15)):
+                    recap_done = True
+                    watched = await deps.db.pool.fetchval(
+                        """SELECT count(*) FROM user_movies WHERE user_id = $1 AND status = 'watched'
+                              AND extract(year FROM watched_at) = $2""", await library_uid(account), ry)
+                    if watched:
+                        entry = {"kind": "recap", "movie_id": None,
+                                 "title": tr(f"🎬 Ваш {ry} в кино готов", f"🎬 Your {ry} in film is ready"),
+                                 "body": f"{watched} {films_word(watched)}"
+                                         + tr(", фильм года и топ — откройте и поделитесь",
+                                              ", film of the year and top picks — open it")}
+                if entry:
+                    pass
+                elif i % 3 == 1:
                     entry = await anniversary(day, seen)
                 elif i % 3 == 2:
                     t = random.choice(QUIZ_TEASERS)
