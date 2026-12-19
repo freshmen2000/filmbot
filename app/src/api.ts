@@ -138,6 +138,14 @@ export interface QuizAnswer {
 export const imgUrl = (p: string | null | undefined): string | undefined =>
   p ? (p.startsWith('/') ? API_URL + p : p) : undefined
 
+export interface Suggestion {
+  type: 'movie' | 'person'
+  id: number
+  title: string
+  subtitle: string
+  image: string | null
+}
+
 export interface FlowStart {
   flow_id: string
   open_url: string
@@ -278,6 +286,7 @@ export const api = {
   // --- фильмы ---
   feed: () => authed<{ sections: { key: string; title: string; items: Item[] }[] }>('/v1/feed'),
   random: () => authed<Item>('/v1/random'),
+  suggest: (q: string) => authed<{ items: Suggestion[] }>(`/v1/suggest?q=${encodeURIComponent(q)}`),
   search: (q: string) => authed<SearchResult>(`/v1/search?q=${encodeURIComponent(q)}`),
   more: (cursor: string) => authed<Paged>(`/v1/more?cursor=${encodeURIComponent(cursor)}`),
   moodQuestions: () => authed<{ questions: MoodQuestion[] }>('/v1/mood'),

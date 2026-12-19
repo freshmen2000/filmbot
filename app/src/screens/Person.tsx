@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { api, imgUrl, type Person as P } from '../api'
-import { ErrorBox, Grid, Loading, PageHeader, useLoad } from '../ui'
+import { api, type Person as P } from '../api'
+import { ErrorBox, Grid, Img, Loading, PageHeader, useLoad } from '../ui'
 
 const VIEWS: { key: P['view']; label: string }[] = [
   { key: 'best', label: '🏆 Лучшее' },
@@ -21,7 +21,7 @@ export default function Person({ id }: { id: number }) {
         {person.error && <ErrorBox text={person.error} onRetry={person.reload} />}
         {p && (
           <div className="person-head">
-            {imgUrl(p.photo) ? <img className="portrait" src={imgUrl(p.photo)} alt="" /> : <div className="portrait">🎭</div>}
+            <Img src={p.photo} className="portrait" fallback="🎭" />
             <div>
               <h2>{p.name}</h2>
               {p.birthday && <p className="muted">Родился(ась): {new Date(p.birthday).toLocaleDateString('ru-RU')}</p>}

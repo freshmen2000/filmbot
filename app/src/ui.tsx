@@ -49,9 +49,17 @@ export function ErrorBox({ text, onRetry }: { text: string; onRetry?: () => void
   )
 }
 
-export function Poster({ src, alt }: { src: string | null; alt: string }) {
+/** Картинка с заглушкой: если не загрузилась — эмодзи вместо «битой» иконки. */
+export function Img({ src, className, fallback = '🎬' }: { src: string | null | undefined; className: string; fallback?: string }) {
   const url = imgUrl(src)
-  return url ? <img className="poster" src={url} alt={alt} loading="lazy" /> : <div className="poster empty">🎬</div>
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [url])
+  if (!url || failed) return <div className={`${className} empty`}>{fallback}</div>
+  return <img className={className} src={url} alt="" loading="lazy" onError={() => setFailed(true)} />
+}
+
+export function Poster({ src }: { src: string | null; alt?: string }) {
+  return <Img src={src} className="poster" />
 }
 
 export function MovieTile({ m }: { m: Item }) {
@@ -136,7 +144,7 @@ export function PeopleRow({ people }: { people: PersonItem[] }) {
     <div className="row-scroll people">
       {people.map((p) => (
         <button key={p.id} className="person-chip" onClick={() => push({ kind: 'person', id: p.id })}>
-          {imgUrl(p.photo) ? <img src={imgUrl(p.photo)} alt="" loading="lazy" /> : <span className="ph">🎭</span>}
+          <Img src={p.photo} className="ph" fallback="🎭" />
           <span>{p.name}</span>
         </button>
       ))}

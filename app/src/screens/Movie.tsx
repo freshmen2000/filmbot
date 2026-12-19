@@ -4,7 +4,7 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { api, errorText, imgUrl, type LibStatus } from '../api'
 import { useNav } from '../nav'
-import { ErrorBox, fmtRuntime, Loading, PageHeader, Poster, Row, useLoad } from '../ui'
+import { ErrorBox, fmtRuntime, Img, Loading, PageHeader, Poster, Row, useLoad } from '../ui'
 
 async function openExternal(url: string) {
   if (Capacitor.getPlatform() === 'web') {
@@ -53,7 +53,7 @@ export default function Movie({ id }: { id: number }) {
   return (
     <>
       <PageHeader />
-      {imgUrl(m.backdrop) && <img className="backdrop" src={imgUrl(m.backdrop)} alt="" />}
+      {imgUrl(m.backdrop) && <img className="backdrop" src={imgUrl(m.backdrop)} alt="" onError={(e) => (e.currentTarget.style.display = 'none')} />}
       <div className="screen-body movie">
         <div className="movie-head">
           <Poster src={m.poster} alt={m.title} />
@@ -127,7 +127,7 @@ export default function Movie({ id }: { id: number }) {
             <div className="row-scroll people">
               {m.cast.map((c) => (
                 <button key={c.id} className="person-chip" onClick={() => push({ kind: 'person', id: c.id })}>
-                  {imgUrl(c.photo) ? <img src={imgUrl(c.photo)} alt="" loading="lazy" /> : <span className="ph">🎭</span>}
+                  <Img src={c.photo} className="ph" fallback="🎭" />
                   <span>{c.name}</span>
                   {c.character && <small>{c.character}</small>}
                 </button>

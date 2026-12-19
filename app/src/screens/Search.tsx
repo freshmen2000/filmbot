@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react'
-import { api, errorText, type SearchResult } from '../api'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { api, errorText, type SearchResult, type Suggestion } from '../api'
 import { useNav } from '../nav'
-import { ErrorBox, Grid, Loading, PeopleRow } from '../ui'
+import { ErrorBox, Grid, Img, Loading, PeopleRow } from '../ui'
 
 const EXAMPLES = [
   'комедия на вечер с друзьями',
@@ -18,10 +18,40 @@ export default function Search() {
   const [res, setRes] = useState<SearchResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [sugg, setSugg] = useState<Suggestion[]>([])
+  const typing = useRef(false)
+
+  // Подсказки по мере ввода: через 300 мс после последней буквы, от 2 символов.
+  useEffect(() => {
+    const query = q.trim()
+    if (!typing.current || query.length < 2) {
+      setSugg([])
+      return
+    }
+    let alive = true
+    const t = setTimeout(() => {
+      api
+        .suggest(query)
+        .then((r) => alive && typing.current && setSugg(r.items))
+        .catch(() => alive && setSugg([]))
+    }, 300)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [q])
+
+  const openSuggestion = (x: Suggestion) => {
+    typing.current = false
+    setSugg([])
+    push(x.type === 'movie' ? { kind: 'movie', id: x.id } : { kind: 'person', id: x.id })
+  }
 
   const run = async (text: string) => {
     const query = text.trim()
     if (!query) return
+    typing.current = false
+    setSugg([])
     setQ(query)
     setBusy(true)
     setErr(null)
@@ -45,7 +75,10 @@ export default function Search() {
       <form className="search-bar" onSubmit={submit}>
         <input
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            typing.current = true
+            setQ(e.target.value)
+          }}
           placeholder="Название, актёр или «что-то как…»"
           enterKeyHint="search"
           maxLength={300}
@@ -54,6 +87,19 @@ export default function Search() {
           Найти
         </button>
       </form>
+      {sugg.length > 0 && (
+        <div className="suggest">
+          {sugg.map((x) => (
+            <button key={`${x.type}${x.id}`} className="suggest-item" onClick={() => openSuggestion(x)}>
+              <Img src={x.image} className={x.type === 'person' ? 'sugg-img round' : 'sugg-img'} fallback={x.type === 'person' ? '🎭' : '🎬'} />
+              <span className="sugg-text">
+                <b>{x.title}</b>
+                <small>{x.subtitle}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <button className="btn ghost" onClick={() => push({ kind: 'frames' })}>
         📷 Найти фильм по кадру
       </button>

@@ -218,3 +218,14 @@ h2, h3 { margin: 0 0 4px; }
 .stats b { display: block; font-size: 24px; color: var(--accent); }
 .stats span { font-size: 12px; color: var(--muted); }
 .stats .full { grid-column: 1 / -1; margin-top: 6px; }
+
+/* подсказки поиска и заглушки картинок */
+.empty { display: flex; align-items: center; justify-content: center; font-size: 28px; color: var(--muted); }
+.suggest { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-top: -6px; }
+.suggest-item { display: flex; align-items: center; gap: 12px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); padding: 8px 12px; text-align: left; cursor: pointer; }
+.suggest-item:last-child { border-bottom: 0; }
+.sugg-img { width: 40px; height: 60px; border-radius: 6px; object-fit: cover; background: var(--bg); flex: 0 0 auto; font-size: 20px; }
+.sugg-img.round { width: 48px; height: 48px; border-radius: 50%; }
+.sugg-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sugg-text b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sugg-text small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

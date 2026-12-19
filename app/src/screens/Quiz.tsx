@@ -6,6 +6,18 @@ import { ErrorBox, Loading } from '../ui'
 
 const TOTAL = 10
 const BEST_KEY = 'kinokot.quiz.best'
+// Игра сохраняется: Android может выгрузить приложение, пока человек в другом приложении.
+const STATE_KEY = 'kinokot.quiz.state'
+const STATE_TTL = 50 * 60 * 1000 // вопрос на сервере живёт час
+
+interface Saved {
+  num: number
+  score: number
+  used: number[]
+  q: QuizQuestion | null
+  answer: { choice: number; res: QuizAnswer } | null
+  ts: number
+}
 
 type Phase = 'intro' | 'play' | 'end'
 
@@ -21,9 +33,37 @@ export default function Quiz() {
   const used = useRef<number[]>([])
   const prefetch = useRef<Promise<QuizQuestion> | null>(null)
 
+  const restored = useRef(false)
+
   useEffect(() => {
     Preferences.get({ key: BEST_KEY }).then(({ value }) => setBest(Number(value) || 0))
+    Preferences.get({ key: STATE_KEY })
+      .then(({ value }) => {
+        if (!value) return
+        const st = JSON.parse(value) as Saved
+        if (Date.now() - st.ts > STATE_TTL || !st.q) return
+        used.current = st.used
+        setNum(st.num)
+        setScore(st.score)
+        setQ(st.q)
+        setAnswer(st.answer)
+        setPhase('play')
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        restored.current = true
+      })
   }, [])
+
+  useEffect(() => {
+    if (!restored.current) return
+    if (phase === 'play' && q) {
+      const st: Saved = { num, score, used: used.current, q, answer, ts: Date.now() }
+      void Preferences.set({ key: STATE_KEY, value: JSON.stringify(st) })
+    } else if (phase !== 'play') {
+      void Preferences.remove({ key: STATE_KEY })
+    }
+  }, [phase, num, score, q, answer])
 
   const fetchNext = useCallback(() => {
     const p = api.quizQuestion(used.current)

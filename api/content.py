@@ -29,7 +29,7 @@ from bot.handlers.person import credits_pool
 from bot.handlers.quiz import QUESTIONS as MOOD_QUESTIONS
 from bot.handlers.quiz import build_params as mood_params
 from bot.handlers.search import fallback_search
-from bot.nlq import QueryParser, build_selection, has_filters, is_descriptive
+from bot.nlq import QueryParser, build_selection, has_filters, is_descriptive, norm_title
 from bot.tmdb import TMDB, TMDBError, snapshot
 from bot.trivia import Question, make_question
 from bot.ui import COUNTRIES, GENRES, compact, year_of
@@ -38,7 +38,7 @@ from bot.vision import MAYBE, SURE, Vision, VisionError, index_stats, search_fra
 log = logging.getLogger("kinokot.api.content")
 
 TMDB_IMG = "https://image.tmdb.org/t/p/"
-IMG_SIZES = {"w185", "w342", "w500", "w780", "w1280", "h632"}
+IMG_SIZES = {"w92", "w185", "w342", "w500", "w780", "w1280", "h632"}
 PAGE = 20
 CURSOR_TTL = 3600
 QUIZ_TTL = 3600
@@ -96,6 +96,33 @@ def trailer(d: dict) -> dict | None:
         return None
     key = videos[0]["key"]
     return {"key": key, "url": f"https://www.youtube.com/watch?v={key}", "name": videos[0].get("name")}
+
+
+def _stems(text: str) -> list[str]:
+    """Начала слов для нечёткого сравнения: «двумя» и «двух» → «дву», «соснами» и «сосен» → «сос»."""
+    return [w[:3] for w in norm_title(text).split() if len(w) >= 3]
+
+
+async def fuzzy_movies(tmdb: TMDB, query: str, limit: int = PAGE) -> list[dict]:
+    """Когда TMDB не нашёл фразу целиком (другая форма слова, опечатка в окончании): ищем по самым длинным
+    словам и оставляем фильмы, в названии которых есть почти все основы слов запроса."""
+    stems = _stems(query)
+    if not stems:
+        return []
+    words = [w for w in sorted(set(norm_title(query).split()), key=len, reverse=True) if len(w) >= 4][:3]
+    found: dict[int, dict] = {}
+    for word in words:
+        for m in (await tmdb.search(word)).get("results", []):
+            found.setdefault(m["id"], m)
+    need = max(1, len(stems) - 1)
+    scored = []
+    for m in found.values():
+        title_words = norm_title(f"{m.get('title') or ''} {m.get('original_title') or ''}").split()
+        hits = sum(1 for st in stems if any(w.startswith(st) for w in title_words))
+        if hits >= need:
+            scored.append((hits, m.get("popularity") or 0, m))
+    scored.sort(key=lambda x: (-x[0], -x[1]))
+    return [{**m, "media_type": "movie"} for _, _, m in scored[:limit]]
 
 
 # --- модели запросов ------------------------------------------------------------------
@@ -210,11 +237,37 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
         if not results:
             results = await fallback_search(deps.tmdb, query)
         if not results:
+            results = await fuzzy_movies(deps.tmdb, query)
+        if not results:
             return None
         results.sort(key=lambda x: x.get("popularity", 0), reverse=True)
         movies = [item(m) for m in results if m["media_type"] == "movie"][:PAGE]
         people = [person_item(p) for p in results if p["media_type"] == "person"][:6]
         return {"kind": "results", "summary": None, "items": movies, "people": people, "cursor": None}
+
+    @r.get("/suggest")
+    async def suggest(q: Annotated[str, Query(min_length=2, max_length=100)]):
+        """Подсказки по мере ввода: до 6 фильмов и людей. Быстро: только поиск TMDB (с кэшем), без LLM."""
+        query = q.strip()
+        data = await tmdb_call(deps.tmdb.search_multi(query))
+        results = [x for x in data.get("results", []) if x.get("media_type") in ("movie", "person")]
+        results.sort(key=lambda x: x.get("popularity", 0), reverse=True)
+        if len(results) < 2 and len(query.split()) >= 2:
+            seen = {x["id"] for x in results}
+            results += [m for m in await tmdb_call(fuzzy_movies(deps.tmdb, query, 6)) if m["id"] not in seen]
+        out = []
+        for x in results[:6]:
+            if x["media_type"] == "person":
+                known = [k.get("title") or k.get("name") for k in x.get("known_for", [])[:2] if k]
+                out.append({"type": "person", "id": x["id"], "title": x.get("name"),
+                            "subtitle": ", ".join(filter(None, known)) or "Актёр / режиссёр",
+                            "image": img(x.get("profile_path"), "w92")})
+            else:
+                stars = f"★ {x['vote_average']:.1f}" if x.get("vote_count") else ""
+                sub = " · ".join(filter(None, [year_of(x), stars]))
+                out.append({"type": "movie", "id": x["id"], "title": x.get("title") or x.get("original_title"),
+                            "subtitle": sub, "image": img(x.get("poster_path"), "w92")})
+        return {"items": out}
 
     @r.get("/search")
     async def search(q: Annotated[str, Query(min_length=1, max_length=300)], account: MaybeAccount):
@@ -438,6 +491,7 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
             resp = await deps.http.get(f"{TMDB_IMG}{size}/{name}")
             resp.raise_for_status()
         except httpx.HTTPError as exc:
+            log.warning("Картинка %s/%s не загрузилась: %s", size, name, exc)
             raise AuthError("image_unavailable", 502) from exc
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(path.suffix + f".{random.randint(0, 1 << 30)}.tmp")

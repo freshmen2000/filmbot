@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { App } from '@capacitor/app'
+import { Preferences } from '@capacitor/preferences'
 import type { Item } from './api'
 
 export type Tab = 'home' | 'search' | 'quiz' | 'library' | 'profile'
@@ -20,6 +21,7 @@ interface NavCtx {
 }
 
 const Ctx = createContext<NavCtx | null>(null)
+const TAB_KEY = 'kinokot.tab'
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const [tab, setTabState] = useState<Tab>('home')
@@ -32,6 +34,14 @@ export function NavProvider({ children }: { children: ReactNode }) {
   const setTab = useCallback((t: Tab) => {
     setStack([])
     setTabState(t)
+    void Preferences.set({ key: TAB_KEY, value: t })
+  }, [])
+
+  // После перезапуска (Android выгрузил приложение в фоне) открываем ту же вкладку.
+  useEffect(() => {
+    Preferences.get({ key: TAB_KEY }).then(({ value }) => {
+      if (value && ['home', 'search', 'quiz', 'library', 'profile'].includes(value)) setTabState(value as Tab)
+    })
   }, [])
 
   // Кнопка «назад» Android: закрыть страницу → вернуться на главную → свернуть приложение.

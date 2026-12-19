@@ -5,8 +5,9 @@ const config: CapacitorConfig = {
   appName: 'КиноКот',
   webDir: 'dist',
   server: {
-    androidScheme: 'https',
-    // Пока API доступно по http в домашней сети. Когда появится домен с HTTPS — убрать.
+    // Пока API работает по http (домашняя сеть), страница приложения тоже http — иначе WebView блокирует картинки
+    // с http-адреса. Когда появится домен с HTTPS: androidScheme 'https', cleartext и allowMixedContent убрать.
+    androidScheme: 'http',
     cleartext: true,
   },
   android: {
