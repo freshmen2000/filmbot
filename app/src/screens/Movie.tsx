@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core'
 import { api, errorText, imgUrl, type LibStatus } from '../api'
 import { useNav } from '../nav'
 import { ErrorBox, fmtRuntime, Img, Loading, PageHeader, Poster, Row, useLoad } from '../ui'
+import { t } from '../i18n'
 
 async function openExternal(url: string) {
   if (Capacitor.getPlatform() === 'web') {
@@ -45,7 +46,7 @@ export default function Movie({ id }: { id: number }) {
   }
 
   if (movie.loading) return (<><PageHeader /><Loading /></>)
-  if (movie.error || !m) return (<><PageHeader /><ErrorBox text={movie.error || 'Ошибка'} onRetry={movie.reload} /></>)
+  if (movie.error || !m) return (<><PageHeader /><ErrorBox text={movie.error || t('Ошибка')} onRetry={movie.reload} /></>)
 
   const meta = [m.year, fmtRuntime(m.runtime), m.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ')
   const facts = showAllFacts ? m.facts : m.facts.slice(0, 3)
@@ -75,12 +76,12 @@ export default function Movie({ id }: { id: number }) {
         <div className="actions-row">
           {m.trailer && (
             <button className="btn small" onClick={() => openExternal(m.trailer!.url)}>
-              ▶ Трейлер
+              {t('▶ Трейлер')}
             </button>
           )}
           {!st ? (
             <button className="btn small accent" disabled={busy} onClick={() => change(() => api.setStatus(id, { status: 'want' }))}>
-              ➕ Хочу посмотреть
+              {t('➕ Хочу посмотреть')}
             </button>
           ) : (
             <button
@@ -88,13 +89,13 @@ export default function Movie({ id }: { id: number }) {
               disabled={busy}
               onClick={() => change(async () => (await api.removeFromLibrary(id), null))}
             >
-              {st.status === 'want' ? '✓ В «Хочу посмотреть»' : '✓ Просмотрено'} · убрать
+              {st.status === 'want' ? t('✓ В «Хочу посмотреть»') : t('✓ Просмотрено')} · {t('убрать')}
             </button>
           )}
         </div>
 
         <section className="card">
-          <h3>{st?.rating ? `Ваша оценка: ${st.rating}` : 'Посмотрели? Оцените'}</h3>
+          <h3>{st?.rating ? t('Ваша оценка: {r}', { r: st.rating }) : t('Посмотрели? Оцените')}</h3>
           <div className="stars">
             {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
               <button
@@ -114,7 +115,7 @@ export default function Movie({ id }: { id: number }) {
 
         {m.director && (
           <p>
-            <span className="muted">Режиссёр: </span>
+            <span className="muted">{t('Режиссёр: ')}</span>
             <button className="link" onClick={() => push({ kind: 'person', id: m.director!.id })}>
               {m.director.name}
             </button>
@@ -123,7 +124,7 @@ export default function Movie({ id }: { id: number }) {
 
         {m.cast.length > 0 && (
           <section>
-            <h3>В ролях</h3>
+            <h3>{t('В ролях')}</h3>
             <div className="row-scroll people">
               {m.cast.map((c) => (
                 <button key={c.id} className="person-chip" onClick={() => push({ kind: 'person', id: c.id })}>
@@ -138,26 +139,28 @@ export default function Movie({ id }: { id: number }) {
 
         {m.facts.length > 0 && (
           <section className="card">
-            <h3>🧐 Факты</h3>
+            <h3>{t('🧐 Факты')}</h3>
             <ul className="facts">
               {facts.map((f, i) => (
                 <li key={i}>{f}</li>
               ))}
             </ul>
-            {m.facts.length > 3 && !showAllFacts && (
-              <button className="link" onClick={() => setShowAllFacts(true)}>
-                Ещё факты
-              </button>
-            )}
-            {m.wiki_url && (
-              <button className="link" onClick={() => openExternal(m.wiki_url!)}>
-                Статья в Википедии
-              </button>
-            )}
+            <div className="links-row">
+              {m.facts.length > 3 && !showAllFacts && (
+                <button className="link" onClick={() => setShowAllFacts(true)}>
+                  {t('Ещё факты ↓')}
+                </button>
+              )}
+              {m.wiki_url && (
+                <button className="link" onClick={() => openExternal(m.wiki_url!)}>
+                  {t('Статья в Википедии ↗')}
+                </button>
+              )}
+            </div>
           </section>
         )}
 
-        {similar.data && <Row title="Похожие фильмы" items={similar.data.items} />}
+        {similar.data && <Row title={t('Похожие фильмы')} items={similar.data.items} />}
       </div>
     </>
   )

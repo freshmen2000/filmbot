@@ -11,6 +11,8 @@ const config: CapacitorConfig = {
   plugins: {
     // Запросы идут через нативный HTTP Android: нет проблем с CORS.
     CapacitorHttp: { enabled: true },
+    // Локальные уведомления (раз в 2–3 дня): белый значок-кот и фирменный оранжевый.
+    LocalNotifications: { smallIcon: 'ic_stat_kinokot', iconColor: '#FFB347' },
   },
 }
 

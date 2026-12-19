@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type Person as P } from '../api'
 import { ErrorBox, Grid, Img, Loading, PageHeader, useLoad } from '../ui'
+import { t, locale } from '../i18n'
 
 const VIEWS: { key: P['view']; label: string }[] = [
   { key: 'best', label: '🏆 Лучшее' },
@@ -24,7 +25,7 @@ export default function Person({ id }: { id: number }) {
             <Img src={p.photo} className="portrait" fallback="🎭" />
             <div>
               <h2>{p.name}</h2>
-              {p.birthday && <p className="muted">Родился(ась): {new Date(p.birthday).toLocaleDateString('ru-RU')}</p>}
+              {p.birthday && <p className="muted">{t('Родился(ась): {d}', { d: new Date(p.birthday).toLocaleDateString(locale()) })}</p>}
               {p.place && <p className="muted">{p.place}</p>}
             </div>
           </div>
@@ -37,12 +38,12 @@ export default function Person({ id }: { id: number }) {
         <div className="segmented">
           {VIEWS.map((v) => (
             <button key={v.key} className={v.key === view ? 'on' : ''} onClick={() => setView(v.key)}>
-              {v.label}
+              {t(v.label)}
             </button>
           ))}
         </div>
         {person.loading && <Loading />}
-        {p && !person.loading && (p.items.length ? <Grid items={p.items} /> : <p className="muted">Здесь пока пусто.</p>)}
+        {p && !person.loading && (p.items.length ? <Grid items={p.items} /> : <p className="muted">{t('Здесь пока пусто.')}</p>)}
       </div>
     </>
   )

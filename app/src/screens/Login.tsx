@@ -3,10 +3,13 @@ import { Capacitor } from '@capacitor/core'
 import { API_URL, api, errorText, type Provider } from '../api'
 import { useAuth } from '../auth'
 import { useLoginFlow, type Waiting } from '../flow'
+import { t } from '../i18n'
 
 export const PROVIDER_LABEL: Record<Provider, string> = {
   telegram: 'Telegram',
-  yandex: 'Яндекс ID',
+  get yandex() {
+    return t('Яндекс ID')
+  },
   vk: 'VK ID',
 }
 
@@ -18,16 +21,16 @@ export function WaitingCard({ w, onCancel }: { w: Waiting; onCancel: () => void 
     <div className="card waiting">
       {w.provider === 'telegram' ? (
         <>
-          <p>Откройте бота КиноКот в Telegram и проверьте код:</p>
+          <p>{t('Откройте бота КиноКот в Telegram и проверьте код:')}</p>
           <div className="code">{(w.code || '').split('').join(' ')}</div>
-          <p className="muted">Нажмите «✅ Это я», только если в боте тот же код. Потом вернитесь сюда.</p>
+          <p className="muted">{t('Нажмите «✅ Это я», только если в боте тот же код. Потом вернитесь сюда.')}</p>
         </>
       ) : (
-        <p>Подтвердите вход на странице {PROVIDER_LABEL[w.provider]} и вернитесь в приложение.</p>
+        <p>{t('Подтвердите вход на странице {p} и вернитесь в приложение.', { p: PROVIDER_LABEL[w.provider] })}</p>
       )}
-      <div className="spinner" aria-label="Ждём подтверждения" />
+      <div className="spinner" aria-label={t('Ждём подтверждения')} />
       <button className="btn ghost" onClick={onCancel}>
-        Отмена
+        {t('Отмена')}
       </button>
     </div>
   )
@@ -37,7 +40,7 @@ export default function Login() {
   const { signIn } = useAuth()
   const [providers, setProviders] = useState<Provider[]>(['telegram', 'yandex'])
   const [guestBusy, setGuestBusy] = useState(false)
-  const flow = useLoginFlow(async (t) => signIn(t))
+  const flow = useLoginFlow(async (tokens) => signIn(tokens))
 
   useEffect(() => {
     api
@@ -60,9 +63,9 @@ export default function Login() {
 
   return (
     <main className="screen login">
-      <img className="logo-img" src="/icon-192.png" alt="КиноКот" />
-      <h1>КиноКот</h1>
-      <p className="muted">Фильмы под настроение, поиск по кадру и киноквизы</p>
+      <img className="logo-img" src="/icon-192.png" alt={t('КиноКот')} />
+      <h1>{t('КиноКот')}</h1>
+      <p className="muted">{t('Фильмы под настроение, поиск по кадру и киноквизы')}</p>
 
       {flow.waiting ? (
         <WaitingCard w={flow.waiting} onCancel={flow.cancel} />
@@ -75,19 +78,19 @@ export default function Login() {
               disabled={oauthBlocked(p)}
               onClick={() => flow.start(p)}
             >
-              Войти через {PROVIDER_LABEL[p]}
-              {oauthBlocked(p) && <small>заработает после подключения домена</small>}
+              {t('Войти через {p}', { p: PROVIDER_LABEL[p] })}
+              {oauthBlocked(p) && <small>{t('заработает после подключения домена')}</small>}
             </button>
           ))}
           <button className="btn ghost" disabled={guestBusy} onClick={asGuest}>
-            {guestBusy ? 'Входим…' : 'Продолжить без регистрации'}
+            {guestBusy ? t('Входим…') : t('Продолжить без регистрации')}
           </button>
         </div>
       )}
 
       {flow.error && <p className="error">{flow.error}</p>}
       <p className="fine">
-        Без регистрации можно искать фильмы и играть. Вход нужен, чтобы сохранить библиотеку и связать её с ботом.
+        {t('Без регистрации можно искать фильмы и играть. Вход нужен, чтобы сохранить библиотеку и связать её с ботом.')}
       </p>
     </main>
   )

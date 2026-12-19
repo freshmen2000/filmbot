@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, errorText, type Item } from '../api'
 import { useNav } from '../nav'
 import { ErrorBox, Loading, MovieTile, useLoad } from '../ui'
+import { t } from '../i18n'
 
 export default function Library() {
   const { setTab } = useNav()
@@ -42,34 +43,34 @@ export default function Library() {
 
   return (
     <div className="screen-body">
-      <h1>Мои фильмы</h1>
+      <h1>{t('Мои фильмы')}</h1>
       {s && s.films > 0 && (
         <section className="card stats">
           <div>
             <b>{s.films}</b>
-            <span>просмотрено</span>
+            <span>{t('просмотрено')}</span>
           </div>
           <div>
             <b>{Math.round(s.minutes / 60)}</b>
-            <span>часов кино</span>
+            <span>{t('часов кино')}</span>
           </div>
           {s.avg_rating && (
             <div>
               <b>{s.avg_rating}</b>
-              <span>средняя оценка</span>
+              <span>{t('средняя оценка')}</span>
             </div>
           )}
-          {s.top_genre && <p className="muted full">Любимый жанр: {s.top_genre}</p>}
+          {s.top_genre && <p className="muted full">{t('Любимый жанр: {g}', { g: s.top_genre })}</p>}
         </section>
       )}
-      {lib.data?.shared_with_bot && <p className="fine">🔗 Общий список с ботом @KinoKot4u_bot</p>}
+      {lib.data?.shared_with_bot && <p className="fine">{t('🔗 Общий список с ботом @KinoKot4u_bot')}</p>}
 
       <div className="segmented">
         <button className={status === 'want' ? 'on' : ''} onClick={() => switchTo('want')}>
-          Хочу посмотреть {counts ? `· ${counts.want}` : ''}
+          {t('Хочу посмотреть')} {counts ? `· ${counts.want}` : ''}
         </button>
         <button className={status === 'watched' ? 'on' : ''} onClick={() => switchTo('watched')}>
-          Просмотрено {counts ? `· ${counts.watched}` : ''}
+          {t('Просмотрено')} {counts ? `· ${counts.watched}` : ''}
         </button>
       </div>
 
@@ -79,11 +80,11 @@ export default function Library() {
         <div className="card center-text">
           <p className="muted">
             {status === 'want'
-              ? 'Здесь будут фильмы, которые вы отметили «Хочу посмотреть».'
-              : 'Оцените просмотренный фильм в его карточке — он появится здесь.'}
+              ? t('Здесь будут фильмы, которые вы отметили «Хочу посмотреть».')
+              : t('Оцените просмотренный фильм в его карточке — он появится здесь.')}
           </p>
           <button className="btn small" onClick={() => setTab('home')}>
-            Найти фильм
+            {t('Найти фильм')}
           </button>
         </div>
       )}
@@ -95,7 +96,7 @@ export default function Library() {
       {err && <p className="error">{err}</p>}
       {nextPage != null && nextPage >= 0 && (
         <button className="btn ghost" disabled={busy} onClick={more}>
-          {busy ? 'Загружаю…' : 'Показать ещё'}
+          {busy ? t('Загружаю…') : t('Показать ещё')}
         </button>
       )}
     </div>

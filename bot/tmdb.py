@@ -5,6 +5,8 @@ import random
 import httpx
 from redis.asyncio import Redis
 
+from .lang import tmdb_language
+
 log = logging.getLogger(__name__)
 
 IMG_BASE = "https://image.tmdb.org/t/p/w500"
@@ -30,7 +32,7 @@ class TMDB:
         await self.client.aclose()
 
     async def _get(self, path: str, params: dict | None = None, ttl: int = 3600) -> dict:
-        params = {"language": "ru-RU", **(params or {})}
+        params = {"language": tmdb_language(), **(params or {})}
         key = "tmdb:" + path + "?" + "&".join(f"{k}={params[k]}" for k in sorted(params))
         cached = await self.redis.get(key)
         if cached:

@@ -3,6 +3,8 @@ import { Preferences } from '@capacitor/preferences'
 import { api, errorText, imgUrl, type QuizAnswer, type QuizQuestion } from '../api'
 import { useNav } from '../nav'
 import { ErrorBox, Loading } from '../ui'
+import { t } from '../i18n'
+import Online, { savedRoom } from './Online'
 import Party, { hasSavedParty } from './Party'
 
 const TOTAL = 10
@@ -36,9 +38,15 @@ export default function Quiz() {
 
   const restored = useRef(false)
   const [party, setParty] = useState(false)
+  const [online, setOnline] = useState<{ code: string | null } | null>(null)
 
   useEffect(() => {
     hasSavedParty().then((yes) => yes && setParty(true))
+    savedRoom().then((code) => code && setOnline({ code }))
+    // Уведомление «Сыграем?» или ссылка-приглашение открывают онлайн-режим
+    const open = () => setOnline((o) => o ?? { code: null })
+    window.addEventListener('kinokot:online', open)
+    return () => window.removeEventListener('kinokot:online', open)
   }, [])
 
   useEffect(() => {
@@ -126,6 +134,7 @@ export default function Quiz() {
     void load()
   }
 
+  if (online) return <Online initialCode={online.code} onExit={() => setOnline(null)} />
   if (party) return <Party onExit={() => setParty(false)} />
 
   if (phase === 'intro' || phase === 'end') {
@@ -133,28 +142,31 @@ export default function Quiz() {
     return (
       <div className="screen-body center-col">
         <div className="logo">🧠</div>
-        <h1>КиноКвиз</h1>
+        <h1>{t('КиноКвиз')}</h1>
         {phase === 'end' ? (
           <>
             <p className="big">
-              {score} из {TOTAL}
+              {t('{s} из {total}', { s: score, total: TOTAL })}
             </p>
             <p className="muted">
-              {score >= 9 ? 'Киноман уровня «бог»! 🏆' : score >= 6 ? 'Отличный результат! 🎬' : 'Неплохо — ещё разок? 🍿'}
+              {score >= 9 ? t('Киноман уровня «бог»! 🏆') : score >= 6 ? t('Отличный результат! 🎬') : t('Неплохо — ещё разок? 🍿')}
             </p>
-            {isNewBest && <p className="note">Новый рекорд!</p>}
+            {isNewBest && <p className="note">{t('Новый рекорд!')}</p>}
           </>
         ) : (
-          <p className="muted">10 вопросов: кадры без надписей, описания, слоганы, актёры, годы. Проверьте себя!</p>
+          <p className="muted">{t('10 вопросов: кадры без надписей, описания, слоганы, актёры, годы. Проверьте себя!')}</p>
         )}
-        {best > 0 && <p className="muted">Ваш рекорд: {best} из {TOTAL}</p>}
+        {best > 0 && <p className="muted">{t('Ваш рекорд: {s} из {total}', { s: best, total: TOTAL })}</p>}
         <button className="btn accent wide" onClick={start}>
-          {phase === 'end' ? 'Сыграть ещё' : '🙋 Играть одному'}
+          {phase === 'end' ? t('Сыграть ещё') : t('🙋 Играть одному')}
         </button>
         <button className="btn wide party-btn" onClick={() => setParty(true)}>
-          🎉 Компанией на одном телефоне
+          {t('🎉 Компанией на одном телефоне')}
         </button>
-        <p className="fine">Скоро: игра с друзьями онлайн — каждый на своём телефоне по коду комнаты.</p>
+        <button className="btn wide online-btn" onClick={() => setOnline({ code: null })}>
+          {t('🌐 Онлайн с друзьями')}
+        </button>
+        <p className="fine">{t('Каждый на своём телефоне — по коду комнаты, хоть из разных городов.')}</p>
       </div>
     )
   }
@@ -163,15 +175,15 @@ export default function Quiz() {
     <div className="screen-body quiz">
       <div className="quiz-top">
         <span>
-          Вопрос {num}/{TOTAL}
+          {t('Вопрос {n}/{total}', { n: num, total: TOTAL })}
         </span>
-        <span>Очки: {score}</span>
+        <span>{t('Очки: {s}', { s: score })}</span>
       </div>
       <div className="progress">
         <div style={{ width: `${((num - 1) / TOTAL) * 100}%` }} />
       </div>
       {err && <ErrorBox text={err} onRetry={load} />}
-      {!q && !err && <Loading text="Придумываю вопрос…" />}
+      {!q && !err && <Loading text={t('Придумываю вопрос…')} />}
       {q && (
         <>
           {imgUrl(q.image) && <img className={`quiz-img ${q.kind === 'who' ? 'portrait' : ''}`} src={imgUrl(q.image)} alt="" />}
@@ -192,14 +204,14 @@ export default function Quiz() {
           </div>
           {answer && (
             <div className="card">
-              <h3>{answer.res.right ? '✅ Верно!' : '❌ Мимо'}</h3>
+              <h3>{answer.res.right ? t('✅ Верно!') : t('❌ Мимо')}</h3>
               <p className="muted">{answer.res.explain}</p>
               <div className="actions-row">
                 <button className="btn small ghost" onClick={() => push({ kind: 'movie', id: answer.res.movie_id })}>
-                  О фильме
+                  {t('О фильме')}
                 </button>
                 <button className="btn small accent" onClick={next}>
-                  {num >= TOTAL ? 'Итоги' : 'Дальше →'}
+                  {num >= TOTAL ? t('Итоги') : t('Дальше →')}
                 </button>
               </div>
             </div>

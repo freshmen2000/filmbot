@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useAuth } from './auth'
 import { NavProvider, useNav, type Page, type Tab } from './nav'
 import Frames from './screens/Frames'
@@ -11,6 +12,8 @@ import Profile from './screens/Profile'
 import Quiz from './screens/Quiz'
 import Results from './screens/Results'
 import Search from './screens/Search'
+import { initNotifications } from './notify'
+import { t } from './i18n'
 
 const TABS: { key: Tab; icon: string; label: string }[] = [
   { key: 'home', icon: '🏠', label: 'Главная' },
@@ -37,7 +40,17 @@ function PageView({ page }: { page: Page }) {
 
 function Shell() {
   const { state } = useAuth()
-  const { tab, setTab, stack } = useNav()
+  const { tab, setTab, stack, push } = useNav()
+
+  // Уведомления: разрешение при первом запуске, расписание на ближайшие дни, переход по нажатию.
+  useEffect(() => {
+    void initNotifications((extra) => {
+      if (extra.movie_id) push({ kind: 'movie', id: extra.movie_id })
+      else if (extra.kind === 'quiz') setTab('quiz')
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   if (state.status !== 'in') return null
 
   return (
@@ -57,10 +70,10 @@ function Shell() {
       ))}
       {!stack.length && (
         <nav className="tabbar">
-          {TABS.map((t) => (
-            <button key={t.key} className={t.key === tab ? 'on' : ''} onClick={() => setTab(t.key)}>
-              <span>{t.icon}</span>
-              {t.label}
+          {TABS.map((tb) => (
+            <button key={tb.key} className={tb.key === tab ? 'on' : ''} onClick={() => setTab(tb.key)}>
+              <span>{tb.icon}</span>
+              {t(tb.label)}
             </button>
           ))}
         </nav>

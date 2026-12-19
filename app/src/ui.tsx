@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, errorText, imgUrl, type Item, type PersonItem } from './api'
 import { useNav } from './nav'
+import { t } from './i18n'
 
 /** Загрузка данных: {data, error, loading, reload}. */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
@@ -42,7 +43,7 @@ export function ErrorBox({ text, onRetry }: { text: string; onRetry?: () => void
       <p>{text}</p>
       {onRetry && (
         <button className="btn ghost small" onClick={onRetry}>
-          Повторить
+          {t('Повторить')}
         </button>
       )}
     </div>
@@ -82,7 +83,7 @@ export function Row({ title, items, onMore }: { title: string; items: Item[]; on
         <h3>{title}</h3>
         {onMore && (
           <button className="link" onClick={onMore}>
-            Все
+            {t('Все')}
           </button>
         )}
       </div>
@@ -130,7 +131,7 @@ export function Grid({ items, cursor }: { items: Item[]; cursor?: string | null 
       {err && <p className="error">{err}</p>}
       {next && (
         <button className="btn ghost" disabled={busy} onClick={more}>
-          {busy ? 'Загружаю…' : 'Показать ещё'}
+          {busy ? t('Загружаю…') : t('Показать ещё')}
         </button>
       )}
     </>
@@ -156,7 +157,7 @@ export function PageHeader({ title, right }: { title?: string; right?: ReactNode
   const { pop } = useNav()
   return (
     <header className="page-head">
-      <button className="back" onClick={pop} aria-label="Назад">
+      <button className="back" onClick={pop} aria-label={t('Назад')}>
         ←
       </button>
       {title && <h2>{title}</h2>}
@@ -170,5 +171,5 @@ export function fmtRuntime(min: number | null): string {
   if (!min) return ''
   const h = Math.floor(min / 60)
   const m = min % 60
-  return h ? `${h} ч ${m ? `${m} мин` : ''}`.trim() : `${m} мин`
+  return h ? (m ? t('{h} ч {m} мин', { h, m }) : t('{h} ч', { h })) : t('{m} мин', { m })
 }

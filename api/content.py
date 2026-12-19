@@ -29,11 +29,14 @@ from bot.handlers.person import credits_pool
 from bot.handlers.quiz import QUESTIONS as MOOD_QUESTIONS
 from bot.handlers.quiz import build_params as mood_params
 from bot.handlers.search import fallback_search
+from bot.lang import is_en, tr
 from bot.nlq import QueryParser, build_selection, has_filters, is_descriptive, norm_title
 from bot.tmdb import TMDB, TMDBError, snapshot
 from bot.trivia import Question, make_question
 from bot.ui import COUNTRIES, GENRES, compact, year_of
 from bot.vision import MAYBE, SURE, Vision, VisionError, index_stats, search_frames
+
+from .rooms import RoomStore, build_rooms_router
 
 log = logging.getLogger("kinokot.api.content")
 
@@ -59,6 +62,37 @@ class ContentDeps:
     llm: object | None = None
 
 
+EN_GENRES = {
+    28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime", 99: "Documentary", 18: "Drama",
+    10751: "Family", 14: "Fantasy", 36: "History", 27: "Horror", 10402: "Music", 9648: "Mystery",
+    10749: "Romance", 878: "Sci-Fi", 10770: "TV Movie", 53: "Thriller", 10752: "War", 37: "Western",
+}
+RU_TO_ID = {name: gid for gid, name in GENRES.items()}
+
+MOOD_EN = {
+    "mood": ("What's your mood?", {"laugh": "😂 Have a laugh", "thrill": "😱 Get thrilled", "touch": "🥲 Be moved",
+                                   "think": "🤯 Think", "adv": "🚀 Adventure", "relax": "😌 Relax"}),
+    "company": ("Who are you watching with?", {"alone": "🙋 Alone", "couple": "💕 As a couple",
+                                               "friends": "🍻 With friends", "family": "👨‍👩‍👧 With family and kids"}),
+    "time": ("How much time do you have?", {"90": "⏱ Up to 1.5 hours", "120": "🕑 Up to 2 hours",
+                                            "any": "♾ Doesn't matter"}),
+    "era": ("What kind of films?", {"new": "🆕 New releases", "2000s": "📀 2000s–2010s", "classic": "🎞 Classics",
+                                    "any": "🤷 Doesn't matter"}),
+    "excl": ("Anything you definitely don't want? You can pick several.",
+             {"27": "Horror", "16": "Animation", "18": "Heavy dramas"}),
+}
+
+
+def genre_names(names: list[str] | None = None, ids: list[int] | None = None) -> list[str]:
+    """Жанры на языке запроса: из id TMDB или из русских названий бота."""
+    if ids is None:
+        ids = [RU_TO_ID[n] for n in names or [] if n in RU_TO_ID]
+        if not is_en():
+            return list(names or [])
+    table = EN_GENRES if is_en() else GENRES
+    return [table[i] for i in ids if i in table]
+
+
 # --- форматирование ----------------------------------------------------------------
 
 def img(path: str | None, size: str = "w342") -> str | None:
@@ -72,21 +106,37 @@ def proxied(url: str | None) -> str | None:
     return url
 
 
-def plain(text: str) -> str:
-    """Строка «как понял запрос» из бота — без HTML-разметки Telegram."""
+def plain(text: str) -> str | None:
+    """Строка «как понял запрос» из бота — без HTML-разметки Telegram. Она только по-русски: на en не показываем."""
+    if is_en():
+        return None
     return html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
 
 
 def item(m: dict) -> dict:
     """Фильм в списке (из compact бота)."""
-    c = m if "poster" in m and "genre_ids" not in m else compact(m)
+    raw = "genre_ids" in m or "genres" in m and m["genres"] and isinstance(m["genres"][0], dict)
+    c = m if "poster" in m and not raw else compact(m)
+    if "genre_ids" in m:
+        genres = genre_names(ids=m["genre_ids"])[:2]
+    elif raw:
+        genres = [g["name"] for g in m["genres"]][:2]
+    else:
+        genres = genre_names(c.get("genres", []))
     return {"id": c["id"], "title": c["title"], "year": c.get("year") or None, "rating": c.get("rating"),
-            "genres": c.get("genres", []), "overview": c.get("overview", ""), "poster": img(c.get("poster"))}
+            "genres": genres, "overview": c.get("overview", ""), "poster": img(c.get("poster"))}
 
 
 def person_item(p: dict) -> dict:
     return {"id": p["id"], "name": p.get("name"), "photo": img(p.get("profile_path"), "w185"),
             "known_for": [x.get("title") or x.get("name") for x in p.get("known_for", [])[:3] if x]}
+
+
+def role(character: str | None) -> str | None:
+    """Роль из TMDB: «Miles Morales (voice)» → «Miles Morales (озвучка)»."""
+    if not character:
+        return None
+    return (character.replace("(voice)", "(озвучка)").replace("(uncredited)", "").strip() or None)
 
 
 def trailer(d: dict) -> dict | None:
@@ -204,13 +254,15 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
     async def feed():
         year = date.today().year
         base = {"include_adult": "false", "with_runtime.gte": 60}
+        pop = {**base, "sort_by": "popularity.desc"}
         sections = [
-            ("popular", "🔥 Популярное сейчас", {**base, "sort_by": "popularity.desc", "vote_count.gte": 200}),
-            ("new", "🆕 Новинки", {**base, "sort_by": "popularity.desc", "vote_count.gte": 50,
-                                  "primary_release_date.gte": f"{year - 1}-01-01"}),
-            ("top", "🏆 Лучшие всех времён", {**base, "sort_by": "vote_average.desc", "vote_count.gte": 5000}),
-            ("ru", "🇷🇺 Отечественное", {**base, "sort_by": "popularity.desc", "vote_count.gte": 100,
-                                        "with_origin_country": "RU|SU"}),
+            ("popular", tr("🔥 Популярное сейчас", "🔥 Trending now"), {**pop, "vote_count.gte": 200}),
+            ("new", tr("🆕 Новинки", "🆕 New releases"),
+             {**pop, "vote_count.gte": 50, "primary_release_date.gte": f"{year - 1}-01-01"}),
+            ("top", tr("🏆 Лучшие всех времён", "🏆 All-time best"),
+             {**base, "sort_by": "vote_average.desc", "vote_count.gte": 5000}),
+            ("ru", tr("🇷🇺 Отечественное", "🇷🇺 Russian cinema"),
+             {**pop, "vote_count.gte": 100, "with_origin_country": "RU|SU"}),
         ]
         out = []
         for key, title, params in sections:
@@ -260,7 +312,7 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
             if x["media_type"] == "person":
                 known = [k.get("title") or k.get("name") for k in x.get("known_for", [])[:2] if k]
                 out.append({"type": "person", "id": x["id"], "title": x.get("name"),
-                            "subtitle": ", ".join(filter(None, known)) or "Актёр / режиссёр",
+                            "subtitle": ", ".join(filter(None, known)) or tr("Актёр / режиссёр", "Actor / director"),
                             "image": img(x.get("profile_path"), "w92")})
             else:
                 stars = f"★ {x['vote_average']:.1f}" if x.get("vote_count") else ""
@@ -298,9 +350,13 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
 
     @r.get("/mood")
     async def mood_questions():
-        return {"questions": [{"key": k, "text": t, "multi": k == "excl",
-                               "options": [{"value": v, "label": lbl} for v, lbl in opts]}
-                              for k, t, opts in MOOD_QUESTIONS]}
+        out = []
+        for k, text, opts in MOOD_QUESTIONS:
+            en_text, en_opts = MOOD_EN.get(k, (text, {}))
+            out.append({"key": k, "text": en_text if is_en() else text, "multi": k == "excl",
+                        "options": [{"value": v, "label": en_opts.get(v, lbl) if is_en() else lbl}
+                                    for v, lbl in opts]})
+        return {"questions": out}
 
     @r.post("/mood")
     async def mood(body: MoodIn, account: MaybeAccount):
@@ -319,7 +375,7 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
         d = await tmdb_call(deps.tmdb.movie(movie_id))
         credits = d.get("credits", {})
         director = next((c for c in credits.get("crew", []) if c.get("job") == "Director"), None)
-        facts = await get_facts(d, deps.http, deps.redis)
+        facts = {} if is_en() else await get_facts(d, deps.http, deps.redis)  # факты пока только по-русски
         status = None
         if account is not None:
             status = await deps.db.get_status(await library_uid(account), movie_id)
@@ -331,7 +387,8 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
             "year": year_of(d) or None,
             "runtime": d.get("runtime") or None,
             "genres": [g["name"] for g in d.get("genres", [])],
-            "countries": [COUNTRIES.get(c, c) for c in countries],
+            "countries": ([c["name"] for c in d.get("production_countries", [])] if is_en()
+                          else [COUNTRIES.get(c, c) for c in countries]),
             "rating": round(d.get("vote_average") or 0, 1),
             "votes": d.get("vote_count") or 0,
             "tagline": d.get("tagline") or None,
@@ -339,7 +396,7 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
             "poster": img(d.get("poster_path"), "w500"),
             "backdrop": img(d.get("backdrop_path"), "w780"),
             "director": {"id": director["id"], "name": director["name"]} if director else None,
-            "cast": [{"id": c["id"], "name": c["name"], "character": c.get("character"),
+            "cast": [{"id": c["id"], "name": c["name"], "character": role(c.get("character")),
                       "photo": img(c.get("profile_path"), "w185")} for c in credits.get("cast", [])[:12]],
             "trailer": trailer(d),
             "facts": (facts.get("tmdb") or []) + (facts.get("wiki") or []),
@@ -375,7 +432,8 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
             uid, status, PAGE + 1, page * PAGE)
         items = [{"id": x["tmdb_id"], "title": x["title"], "year": x["year"],
                   "rating": round(x["vote_average"] or 0, 1), "my_rating": x["rating"],
-                  "genres": list(x["genre_names"] or [])[:2], "overview": "", "poster": img(x["poster_path"])}
+                  "genres": genre_names(list(x["genre_names"] or []))[:2], "overview": "",
+                  "poster": img(x["poster_path"])}
                  for x in rows[:PAGE]]
         return {"items": items, "next_page": page + 1 if len(rows) > PAGE else None,
                 "counts": await deps.db.library_counts(uid), "shared_with_bot": uid > 0}
@@ -498,6 +556,99 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
         await asyncio.to_thread(tmp.write_bytes, resp.content)
         await asyncio.to_thread(tmp.replace, path)
         return Response(resp.content, media_type=resp.headers.get("content-type", "image/jpeg"), headers=headers)
+
+    # --- уведомления: что показать в ближайшие дни ---------------------------------------
+
+    async def tonight_pick(account: int | None, seen: set[int]) -> dict | None:
+        """Фильм на вечер: «похожие» на один из любимых (оценка 8+), иначе просто хороший популярный."""
+        pool: list[dict] = []
+        if account is not None:
+            uid = await library_uid(account)
+            loved = await deps.db.pool.fetch(
+                "SELECT tmdb_id FROM user_movies WHERE user_id = $1 AND rating >= 8 ORDER BY random() LIMIT 3", uid)
+            for row in loved:
+                pool += (await deps.tmdb.recommendations(row["tmdb_id"])).get("results", [])
+        if len(pool) < 5:
+            data = await deps.tmdb.discover({"sort_by": "popularity.desc", "vote_average.gte": 7,
+                                             "vote_count.gte": 1000, "include_adult": "false"},
+                                            random.randint(1, 5))
+            pool += data.get("results", [])
+        pool = [m for m in pool if m.get("poster_path") and m["id"] not in seen and (m.get("vote_average") or 0) >= 6.5]
+        if not pool:
+            return None
+        m = random.choice(pool[:20])
+        seen.add(m["id"])
+        it = item(m)
+        teaser = (it["overview"][:90].rsplit(" ", 1)[0] + "…") if len(it["overview"]) > 90 else it["overview"]
+        return {"kind": "pick", "movie_id": m["id"], "title": tr("🍿 Фильм на вечер", "🍿 Tonight's pick"),
+                "body": f"«{it['title']}»" + (f" ({it['year']})" if it["year"] else "")
+                        + (f" · ★ {it['rating']}" if it["rating"] else "") + (f" — {teaser}" if teaser else "")}
+
+    async def anniversary(day: date, seen: set[int]) -> dict | None:
+        """«Ровно N лет назад вышел …» — для конкретной даты уведомления."""
+        for n in random.sample([10, 20, 25, 30, 40, 50], 3):
+            try:
+                when = day.replace(year=day.year - n).isoformat()
+            except ValueError:  # 29 февраля
+                continue
+            data = await deps.tmdb.discover({"primary_release_date.gte": when, "primary_release_date.lte": when,
+                                             "sort_by": "popularity.desc", "vote_count.gte": 1500,
+                                             "include_adult": "false"})
+            m = next((x for x in data.get("results", []) if x["id"] not in seen), None)
+            if m:
+                seen.add(m["id"])
+                title = m.get("title") or m.get("original_title")
+                return {"kind": "anniversary", "movie_id": m["id"],
+                        "title": tr(f"🎂 {n} лет назад вышел «{title}»", f"🎂 “{title}” came out {n} years ago"),
+                        "body": tr("Отличный повод пересмотреть — или посмотреть впервые.",
+                                   "A great excuse to rewatch it — or see it for the first time.")}
+        return None
+
+    QUIZ_TEASERS = [
+        ("🧠 Сыграем в КиноКвиз?", "Узнаете фильм по одному кадру? 10 вопросов — проверьте себя.",
+         "🧠 Fancy a KinoQuiz?", "Can you name a film from a single frame? 10 questions to find out."),
+        ("🎉 Вечер с друзьями?", "Позовите их в онлайн-квиз по коду комнаты — каждый со своего телефона.",
+         "🎉 Evening with friends?", "Invite them to an online quiz with a room code — everyone on their own phone."),
+        ("🤔 Кто это сказал?", "В КиноКвизе новые вопросы: кадры, слоганы, актёры. Побьёте свой рекорд?",
+         "🤔 Know your movies?", "Fresh KinoQuiz questions: frames, taglines, actors. Can you beat your record?"),
+    ]
+
+    @r.get("/digest")
+    async def digest(account: MaybeAccount, dates: Annotated[str, Query(max_length=200)] = ""):
+        """Тексты локальных уведомлений на указанные даты (YYYY-MM-DD через запятую, до 8)."""
+        days = []
+        for raw in dates.split(",")[:8]:
+            try:
+                days.append(date.fromisoformat(raw.strip()))
+            except ValueError:
+                continue
+        seen: set[int] = set(await library_ids(account))
+        out = []
+        for i, day in enumerate(days):
+            entry = None
+            try:
+                if i % 3 == 1:
+                    entry = await anniversary(day, seen)
+                elif i % 3 == 2:
+                    t = random.choice(QUIZ_TEASERS)
+                    entry = {"kind": "quiz", "movie_id": None, "title": tr(t[0], t[2]), "body": tr(t[1], t[3])}
+                entry = entry or await tonight_pick(account, seen)
+            except TMDBError:
+                entry = None
+            if entry:
+                out.append({"date": day.isoformat(), **entry})
+        return {"items": out}
+
+    # --- онлайн-квиз по коду комнаты --------------------------------------------------
+
+    async def room_question(used: list[int], lang: str) -> dict | None:
+        q = await make_question(deps.tmdb, deps.redis, set(used), llm=deps.llm)
+        return q.to_dict() if q else None
+
+    async def name_of(aid: int) -> str | None:
+        return await deps.db.pool.fetchval("SELECT display_name FROM app_accounts WHERE id = $1", aid)
+
+    r.include_router(build_rooms_router(RoomStore(deps.redis, room_question), name_of, account_required, proxied))
 
     @r.get("/meta")
     async def meta():

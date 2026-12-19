@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from bot.auth.flows import FlowStore, hit_rate_limit
 from bot.auth.service import AuthError, AuthService
 from bot.auth.tokens import TokenSigner
+from bot.lang import LANG, SUPPORTED
 
 from .pages import result_page
 
@@ -116,13 +117,20 @@ def create_app(service: AuthService | None = None, redis=None, cors_origins: lis
             await close()
 
     docs = os.getenv("API_DOCS") == "1"
-    app = FastAPI(title="KinoKot API", version="3.0.0", lifespan=lifespan,
+    app = FastAPI(title="KinoKot API", version="3.6.0", lifespan=lifespan,
                   docs_url="/docs" if docs else None, redoc_url=None, openapi_url="/openapi.json" if docs else None)
     origins = cors_origins if cors_origins is not None else [
         o.strip() for o in os.getenv("API_CORS_ORIGINS", "https://localhost,capacitor://localhost,"
                                                          "http://localhost:5173").split(",") if o.strip()]
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PUT", "DELETE"],
-                       allow_headers=["Authorization", "Content-Type"])
+                       allow_headers=["Authorization", "Content-Type", "X-Lang"])
+
+    @app.middleware("http")
+    async def language(request: Request, call_next):
+        """X-Lang: en — ответы и данные TMDB на английском (по умолчанию русский)."""
+        value = (request.headers.get("x-lang") or "ru").lower()[:2]
+        LANG.set(value if value in SUPPORTED else "ru")
+        return await call_next(request)
 
     def svc() -> AuthService:
         return state["service"]

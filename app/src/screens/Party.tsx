@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Preferences } from '@capacitor/preferences'
 import { api, errorText, imgUrl, type QuizAnswer, type QuizQuestion } from '../api'
 import { ErrorBox, Loading } from '../ui'
+import { t } from '../i18n'
 
 /**
  * КиноКвиз компанией на одном телефоне: игроки (или команды) отвечают по очереди, телефон передаётся по кругу.
@@ -136,7 +137,7 @@ export default function Party({ onExit }: { onExit: () => void }) {
 
   const start = () => {
     // Пустые поля — имена по умолчанию («Игрок 2»), повторы различаем номером.
-    const label = teams ? 'Команда' : 'Игрок'
+    const label = teams ? t('Команда') : t('Игрок')
     const list = names.map((n, i) => n.trim() || `${label} ${i + 1}`)
     const uniq = list.map((n, i) => (list.indexOf(n) !== i ? `${n} ${i + 1}` : n))
     setErr(null)
@@ -197,26 +198,26 @@ export default function Party({ onExit }: { onExit: () => void }) {
 
   // --- настройка -------------------------------------------------------------------
   if (!st || st.phase === 'setup') {
-    const label = teams ? 'Команда' : 'Игрок'
+    const label = teams ? t('Команда') : t('Игрок')
     return (
       <div className="screen-body">
         <div className="row-head">
-          <h1>🎉 Компанией</h1>
+          <h1>{t('🎉 Компанией')}</h1>
           <button className="link" onClick={onExit}>
-            Отмена
+            {t('Отмена')}
           </button>
         </div>
-        <p className="muted">Один телефон на всех: отвечаете по очереди и передаёте телефон дальше.</p>
+        <p className="muted">{t('Один телефон на всех: отвечаете по очереди и передаёте телефон дальше.')}</p>
         <div className="segmented">
           <button className={!teams ? 'on' : ''} onClick={() => setTeams(false)}>
-            🙋 Каждый за себя
+            {t('🙋 Каждый за себя')}
           </button>
           <button className={teams ? 'on' : ''} onClick={() => setTeams(true)}>
-            👥 Командами
+            {t('👥 Командами')}
           </button>
         </div>
         <section className="card">
-          <h3>{teams ? 'Команды' : 'Игроки'}</h3>
+          <h3>{teams ? t('Команды') : t('Игроки')}</h3>
           <div className="actions">
             {names.map((n, i) => (
               <div key={i} className="player-row">
@@ -236,13 +237,13 @@ export default function Party({ onExit }: { onExit: () => void }) {
             ))}
             {names.length < 8 && (
               <button className="btn ghost small" onClick={() => setNames([...names, ''])}>
-                ＋ Добавить {teams ? 'команду' : 'игрока'}
+                {teams ? t('＋ Добавить команду') : t('＋ Добавить игрока')}
               </button>
             )}
           </div>
         </section>
         <section className="card">
-          <h3>Вопросов на {teams ? 'команду' : 'игрока'}</h3>
+          <h3>{teams ? t('Вопросов на команду') : t('Вопросов на игрока')}</h3>
           <div className="segmented">
             {ROUND_OPTIONS.map((r) => (
               <button key={r} className={rounds === r ? 'on' : ''} onClick={() => setRounds(r)}>
@@ -251,12 +252,12 @@ export default function Party({ onExit }: { onExit: () => void }) {
             ))}
           </div>
           <p className="fine">
-            {TIME} секунд на ответ. Верно — 10 очков и до 5 бонусных за скорость.
+            {t('{n} секунд на ответ. Верно — 10 очков и до 5 бонусных за скорость.', { n: TIME })}
           </p>
         </section>
         {err && <p className="error">{err}</p>}
         <button className="btn accent" onClick={start}>
-          Начать игру
+          {t('Начать игру')}
         </button>
       </div>
     )
@@ -271,14 +272,14 @@ export default function Party({ onExit }: { onExit: () => void }) {
     return (
       <div className="screen-body center-col">
         <div className="logo">🏆</div>
-        <h1>{board[0].name} побеждает!</h1>
+        <h1>{t('{name} побеждает!', { name: board[0].name })}</h1>
         <div className="card board">
           {board.map((p, i) => (
             <div key={p.name + i} className="board-row">
               <span>{medals[i] ?? `${i + 1}.`}</span>
               <b>{p.name}</b>
               <span className="muted">
-                {p.right}/{st.rounds} верно
+                {t('{r}/{total} верно', { r: p.right, total: st.rounds })}
               </span>
               <b className="pts">{p.score}</b>
             </div>
@@ -286,14 +287,14 @@ export default function Party({ onExit }: { onExit: () => void }) {
         </div>
         {fastest && (
           <p className="muted">
-            ⚡ Самый быстрый ответ: {fastest.name} — {fastest.fastest!.toFixed(1)} с
+            {t('⚡ Самый быстрый ответ: {name} — {t} с', { name: fastest.name, t: fastest.fastest!.toFixed(1) })}
           </p>
         )}
         <button className="btn accent wide" onClick={rematch}>
-          🔁 Реванш
+          {t('🔁 Реванш')}
         </button>
         <button className="btn ghost wide" onClick={quit}>
-          Выйти
+          {t('Выйти')}
         </button>
       </div>
     )
@@ -304,10 +305,10 @@ export default function Party({ onExit }: { onExit: () => void }) {
     <>
       <div className="quiz-top">
         <span>
-          Ход {st.turn + 1}/{total}
+          {t('Ход {n}/{total}', { n: st.turn + 1, total })}
         </span>
-        <button className="link" onClick={() => window.confirm('Закончить игру?') && quit()}>
-          Закончить
+        <button className="link" onClick={() => window.confirm(t('Закончить игру?')) && quit()}>
+          {t('Закончить')}
         </button>
       </div>
       <div className="progress">
@@ -328,9 +329,9 @@ export default function Party({ onExit }: { onExit: () => void }) {
       <div className="screen-body">
         {head}
         <div className="handoff" style={{ borderColor: color }}>
-          <p className="muted">Передайте телефон</p>
+          <p className="muted">{t('Передайте телефон')}</p>
           <h1 style={{ color }}>{current!.name}</h1>
-          <p className="muted">Вопрос появится, когда нажмёте кнопку. Остальные — не подглядывать! 🙈</p>
+          <p className="muted">{t('Вопрос появится, когда нажмёте кнопку. Остальные — не подглядывать! 🙈')}</p>
           {err ? (
             <ErrorBox
               text={err}
@@ -341,10 +342,10 @@ export default function Party({ onExit }: { onExit: () => void }) {
             />
           ) : st.q ? (
             <button className="btn accent wide" onClick={ready}>
-              Я готов(а)!
+              {t('Я готов(а)!')}
             </button>
           ) : (
-            <Loading text="Готовлю вопрос…" />
+            <Loading text={t('Готовлю вопрос…')} />
           )}
         </div>
       </div>
@@ -380,14 +381,16 @@ export default function Party({ onExit }: { onExit: () => void }) {
         <div className="card">
           <h3>
             {answer.res.right
-              ? `✅ Верно! +${answer.points}`
+              ? t('✅ Верно! +{p}', { p: answer.points })
               : answer.choice < 0
-                ? '⏰ Время вышло'
-                : '❌ Мимо'}
+                ? t('⏰ Время вышло')
+                : t('❌ Мимо')}
           </h3>
           <p className="muted">{answer.res.explain}</p>
           <button className="btn accent wide" onClick={nextTurn}>
-            {st.turn + 1 >= total ? 'Итоги 🏆' : `Дальше: ${st.players[(st.turn + 1) % st.players.length].name} →`}
+            {st.turn + 1 >= total
+              ? t('Итоги 🏆')
+              : t('Дальше: {name} →', { name: st.players[(st.turn + 1) % st.players.length].name })}
           </button>
         </div>
       )}

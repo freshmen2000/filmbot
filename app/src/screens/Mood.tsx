@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, errorText } from '../api'
 import { useNav } from '../nav'
 import { ErrorBox, Loading, PageHeader, useLoad } from '../ui'
+import { t } from '../i18n'
 
 export default function Mood() {
   const { pop, push } = useNav()
@@ -20,7 +21,7 @@ export default function Mood() {
     try {
       const page = await api.mood(final)
       pop()
-      push({ kind: 'results', title: '🎭 Под настроение', items: page.items, cursor: page.cursor })
+      push({ kind: 'results', title: t('🎭 Под настроение'), items: page.items, cursor: page.cursor })
     } catch (e) {
       setErr(errorText(e))
       setBusy(false)
@@ -42,15 +43,15 @@ export default function Mood() {
 
   return (
     <>
-      <PageHeader title="Под настроение" />
+      <PageHeader title={t('Под настроение')} />
       <div className="screen-body">
         {qs.loading && <Loading />}
         {qs.error && <ErrorBox text={qs.error} onRetry={qs.reload} />}
-        {busy && <Loading text="Собираю подборку…" />}
+        {busy && <Loading text={t('Собираю подборку…')} />}
         {q && !busy && (
           <section className="card mood">
             <p className="muted">
-              Вопрос {step + 1} из {questions.length}
+              {t('Вопрос {n} из {total}', { n: step + 1, total: questions.length })}
             </p>
             <h2>{q.text}</h2>
             <div className="actions">
@@ -65,13 +66,13 @@ export default function Mood() {
               })}
               {q.multi && (
                 <button className="btn accent" onClick={() => finish(answers)}>
-                  Готово — показать фильмы
+                  {t('Готово — показать фильмы')}
                 </button>
               )}
             </div>
             {step > 0 && (
               <button className="link" onClick={() => setStep(step - 1)}>
-                ← Предыдущий вопрос
+                {t('← Предыдущий вопрос')}
               </button>
             )}
           </section>

@@ -4,6 +4,7 @@ import { AppLauncher } from '@capacitor/app-launcher'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { api, errorText, type FlowStart, type Provider, type Tokens } from './api'
+import { t } from './i18n'
 
 export interface Waiting {
   provider: Provider
@@ -57,7 +58,7 @@ export function useLoginFlow(onDone: (t: Tokens, switched: boolean) => Promise<v
       stop()
       if (Capacitor.getPlatform() !== 'web') Browser.close().catch(() => undefined)
       if (res.status === 'done') await onDone(res.tokens, res.switched_account)
-      else if (res.status === 'expired') setError('Время на вход истекло. Попробуйте ещё раз.')
+      else if (res.status === 'expired') setError(t('Время на вход истекло. Попробуйте ещё раз.'))
       else setError(errorText(res.error || res.status))
     } catch (e) {
       // Временный сбой сети — продолжаем опрос, пока поток не истечёт.

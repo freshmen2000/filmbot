@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorText, type SearchResult, type Suggestion } from '../api'
 import { useNav } from '../nav'
 import { ErrorBox, Grid, Img, Loading, PeopleRow } from '../ui'
+import { lang, t } from '../i18n'
 
-const EXAMPLES = [
+const EXAMPLES_EN = ['Interstellar', 'Christopher Nolan', 'Tom Hanks', 'The Godfather', 'Spirited Away', 'Inception']
+const EXAMPLES_RU = [
   'комедия на вечер с друзьями',
   'фильмы как Интерстеллар',
   'лучшие фильмы Нолана',
@@ -79,12 +81,12 @@ export default function Search() {
             typing.current = true
             setQ(e.target.value)
           }}
-          placeholder="Название, актёр или «что-то как…»"
+          placeholder={t('Название, актёр или «что-то как…»')}
           enterKeyHint="search"
           maxLength={300}
         />
         <button className="btn small" type="submit" disabled={busy}>
-          Найти
+          {t('Найти')}
         </button>
       </form>
       {sugg.length > 0 && (
@@ -101,17 +103,17 @@ export default function Search() {
         </div>
       )}
       <button className="btn ghost" onClick={() => push({ kind: 'frames' })}>
-        📷 Найти фильм по кадру
+        {t('📷 Найти фильм по кадру')}
       </button>
 
-      {busy && <Loading text="Думаю над запросом…" />}
+      {busy && <Loading text={t('Думаю над запросом…')} />}
       {err && <ErrorBox text={err} onRetry={() => run(q)} />}
 
       {!busy && !res && !err && (
         <section>
-          <h3>Можно спросить так</h3>
+          <h3>{t('Можно спросить так')}</h3>
           <div className="chips">
-            {EXAMPLES.map((x) => (
+            {(lang() === 'en' ? EXAMPLES_EN : EXAMPLES_RU).map((x) => (
               <button key={x} className="chip" onClick={() => run(x)}>
                 {x}
               </button>
@@ -126,7 +128,7 @@ export default function Search() {
           <PeopleRow people={res.people} />
           {res.items.length > 0 && <Grid items={res.items} cursor={res.cursor} />}
           {res.kind === 'empty' || (!res.items.length && !res.people.length) ? (
-            <p className="muted">Ничего не нашлось 😿 Попробуйте сформулировать иначе или пройдите опрос «Под настроение».</p>
+            <p className="muted">{t('Ничего не нашлось 😿 Попробуйте сформулировать иначе или пройдите опрос «Под настроение».')}</p>
           ) : null}
         </>
       )}

@@ -13,11 +13,12 @@ from datetime import date
 
 from redis.asyncio import Redis
 
+from .lang import is_en, tr
 from .tmdb import TMDB, TMDBError
 
 log = logging.getLogger(__name__)
 
-POOL_KEY = "trivia:pool:v2"  # v2: язык оригинала (для вариантов ответа к отечественному кино)
+POOL_KEY = "trivia:pool:v2"  # v2: язык оригинала (для вариантов ответа к отечественному кино); + ":en" для английского
 POOL_TTL = 86400
 FRAME_BASE = "https://image.tmdb.org/t/p/w780"
 OPTIONS = 4
@@ -83,13 +84,16 @@ def is_animation(f: dict) -> bool:
 
 def kind_word(f: dict, case: str = "nom") -> str:
     """«фильм» / «мультфильм» в нужном падеже: nom — фильм, gen — фильма, prep — фильме."""
+    if is_en():
+        return "animated film" if is_animation(f) else "film"
     base = "мультфильм" if is_animation(f) else "фильм"
     return base + {"nom": "", "gen": "а", "prep": "е"}[case]
 
 
 async def film_pool(tmdb: TMDB, redis: Redis) -> list[dict]:
     """~350 самых известных фильмов: мировые хиты по числу оценок + отечественное кино. Кэш на сутки."""
-    cached = await redis.get(POOL_KEY)
+    key = POOL_KEY + (":en" if is_en() else "")
+    cached = await redis.get(key)
     if cached:
         return json.loads(cached)
     films: dict[int, dict] = {}
@@ -103,7 +107,7 @@ async def film_pool(tmdb: TMDB, redis: Redis) -> list[dict]:
                     films[m["id"]] = _slim(m)
     pool = list(films.values())
     if len(pool) >= 40:
-        await redis.set(POOL_KEY, json.dumps(pool, ensure_ascii=False), ex=POOL_TTL)
+        await redis.set(key, json.dumps(pool, ensure_ascii=False), ex=POOL_TTL)
     return pool
 
 
@@ -194,7 +198,7 @@ def _explain(film: dict, d: dict | None = None) -> str:
     director = None
     if d:
         director = next((c["name"] for c in d.get("credits", {}).get("crew", []) if c.get("job") == "Director"), None)
-    text = f"«{film['title']}» ({film['year']})" + (f", реж. {director}" if director else "")
+    text = f"«{film['title']}» ({film['year']})" + (tr(f", реж. {director}", f", dir. {director}") if director else "")
     return _cut(text, 200)
 
 
@@ -214,7 +218,8 @@ async def q_frame(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
     if not paths:
         return None
     options, correct = _title_options(film, pool)
-    return Question("frame", "Из какого фильма этот кадр?", options, correct, _explain(film), film["id"],
+    return Question("frame", tr("Из какого фильма этот кадр?", "Which film is this frame from?"),
+                    options, correct, _explain(film), film["id"],
                     FRAME_BASE + random.choice(paths))
 
 
@@ -225,7 +230,8 @@ async def q_overview(film: dict, pool: list[dict], tmdb: TMDB) -> Question | Non
         return None
     text = _cut(_mask(overview, film["title"], film["original_title"], names=_characters(d)), 230)
     options, correct = _title_options(film, pool)
-    return Question("overview", f"Угадай фильм по описанию: {text}", options, correct, _explain(film, d), film["id"])
+    return Question("overview", tr(f"Угадай фильм по описанию: {text}", f"Guess the film from the plot: {text}"),
+                    options, correct, _explain(film, d), film["id"])
 
 
 async def q_tagline(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
@@ -234,7 +240,8 @@ async def q_tagline(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None
     if len(tagline) < 8 or _leaks(tagline, film["title"], film["original_title"]):
         return None
     options, correct = _title_options(film, pool)
-    return Question("tagline", f"У какого фильма слоган «{_cut(tagline, 200)}»?", options, correct,
+    return Question("tagline", tr(f"У какого фильма слоган «{_cut(tagline, 200)}»?",
+                                       f"Which film has the tagline “{_cut(tagline, 200)}”?"), options, correct,
                     _explain(film, d), film["id"])
 
 
@@ -247,7 +254,8 @@ async def q_year(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
     while len(wrong) < 3:
         wrong.append(str(year - 7 - len(wrong)))
     options, correct = _shuffle(str(year), wrong)
-    return Question("year", f"В каком году вышел {kind_word(film)} «{film['title']}»?", options, correct,
+    return Question("year", tr(f"В каком году вышел {kind_word(film)} «{film['title']}»?",
+                               f"What year was the {kind_word(film)} “{film['title']}” released?"), options, correct,
                     _explain(film), film["id"])
 
 
@@ -268,7 +276,8 @@ async def q_director(film: dict, pool: list[dict], tmdb: TMDB) -> Question | Non
     if len(wrong) < 3:
         return None
     options, correct = _shuffle(director, wrong[:3])
-    return Question("director", f"Кто режиссёр {kind_word(film, 'gen')} «{film['title']}» ({film['year']})?",
+    return Question("director", tr(f"Кто режиссёр {kind_word(film, 'gen')} «{film['title']}» ({film['year']})?",
+                                   f"Who directed the {kind_word(film)} “{film['title']}” ({film['year']})?"),
                     options, correct,
                     _explain(film, d), film["id"])
 
@@ -291,11 +300,13 @@ async def q_actor(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
     options, correct = _shuffle(right, wrong[:3])
     if is_animation(film):
         # В мультфильмах актёры не снимаются, а озвучивают героев.
-        text = f"Кто из этих актёров озвучивал героя мультфильма «{film['title']}»?"
-        explain = _explain(film, d) + f". Роли озвучивали: {', '.join(cast)}"
+        text = tr(f"Кто из этих актёров озвучивал героя мультфильма «{film['title']}»?",
+                  f"Which of these actors voiced a character in “{film['title']}”?")
+        explain = _explain(film, d) + tr(". Роли озвучивали: ", ". Voice cast: ") + ", ".join(cast)
     else:
-        text = f"Кто из этих актёров снимался в фильме «{film['title']}»?"
-        explain = _explain(film, d) + f". В главных ролях: {', '.join(cast)}"
+        text = tr(f"Кто из этих актёров снимался в фильме «{film['title']}»?",
+                  f"Which of these actors starred in “{film['title']}”?")
+        explain = _explain(film, d) + tr(". В главных ролях: ", ". Starring: ") + ", ".join(cast)
     return Question("actor", text, options, correct, _cut(explain, 200), film["id"])
 
 
@@ -309,7 +320,8 @@ async def q_rating(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
     random.shuffle(labels)
     explain = _cut(" · ".join(f"{f['title']} — {f['rating']}" for f in sorted(films, key=lambda f: -f["rating"])),
                    200)
-    return Question("rating", "У какого фильма рейтинг TMDB выше?", labels, labels.index(_label(best, True)),
+    return Question("rating", tr("У какого фильма рейтинг TMDB выше?", "Which film has the higher TMDB rating?"),
+                    labels, labels.index(_label(best, True)),
                     explain, best["id"])
 
 
@@ -333,7 +345,7 @@ async def q_who(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
     if len(wrong) < 3:
         return None
     options, correct = _shuffle(star["name"], wrong[:3])
-    return Question("who", "Кто это?", options, correct,
+    return Question("who", tr("Кто это?", "Who is this?"), options, correct,
                     _cut(f"{star['name']} — «{film['title']}» ({film['year']})", 200), film["id"],
                     PORTRAIT_BASE + star["profile_path"])
 
@@ -367,7 +379,8 @@ async def q_emoji(film: dict, pool: list[dict], tmdb: TMDB, llm, redis: Redis) -
             return None
         await redis.set(key, emoji, ex=30 * 86400)
     options, correct = _title_options(film, pool)
-    return Question("emoji", f"Угадай фильм по эмодзи: {emoji}", options, correct, _explain(film), film["id"])
+    return Question("emoji", tr(f"Угадай фильм по эмодзи: {emoji}", f"Guess the film from emoji: {emoji}"),
+                    options, correct, _explain(film), film["id"])
 
 
 TEAM_NAMES_SCHEMA = {"type": "object", "properties": {"names": {"type": "array", "items": {"type": "string"}}},

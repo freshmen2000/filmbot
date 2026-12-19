@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, errorText } from '../api'
 import { useNav } from '../nav'
 import { ErrorBox, Loading, Row, useLoad } from '../ui'
+import { t } from '../i18n'
 
 export default function Home() {
   const { push } = useNav()
@@ -25,19 +26,19 @@ export default function Home() {
   return (
     <div className="screen-body">
       <header className="home-head">
-        <h1>🐈 КиноКот</h1>
-        <p className="muted">Что посмотрим сегодня?</p>
+        <h1>🐈 {t('КиноКот')}</h1>
+        <p className="muted">{t('Что посмотрим сегодня?')}</p>
       </header>
       <div className="quick">
         <button className="quick-btn" onClick={() => push({ kind: 'mood' })}>
-          <span>🎭</span>Под настроение
+          <span>🎭</span>{t('Под настроение')}
         </button>
         <button className="quick-btn" disabled={busy} onClick={random}>
           <span>🎲</span>
-          {busy ? 'Выбираю…' : 'Случайный'}
+          {busy ? t('Выбираю…') : t('Случайный')}
         </button>
         <button className="quick-btn" onClick={() => push({ kind: 'frames' })}>
-          <span>📷</span>По кадру
+          <span>📷</span>{t('По кадру')}
         </button>
       </div>
       {rnd && <p className="error">{rnd}</p>}
@@ -51,7 +52,7 @@ export default function Home() {
           onMore={() => push({ kind: 'results', title: s.title, items: s.items, cursor: null })}
         />
       ))}
-      <p className="fine center-text">Данные о фильмах — TMDB. Этот продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.</p>
+      <p className="fine center-text">{t('Данные о фильмах — TMDB. Этот продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.')}</p>
     </div>
   )
 }

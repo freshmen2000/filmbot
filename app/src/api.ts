@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core'
+import { lang, t } from './i18n'
 import { clearSession, saveSession, type Session } from './storage'
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'https://xn--h1adblfb2a.xn--p1ai').replace(/\/$/, '')
@@ -127,6 +128,38 @@ export interface QuizQuestion {
   movie_id: number
 }
 
+export interface RoomPlayer {
+  id: number
+  name: string
+  score: number
+  right: number
+  host: boolean
+  active: boolean
+  answered: boolean
+  result: { choice: number | null; points: number } | null
+}
+
+export interface Room {
+  code: string
+  phase: 'lobby' | 'question' | 'reveal' | 'end'
+  num: number
+  total: number
+  is_host: boolean
+  joined: boolean
+  players: RoomPlayer[]
+  my_choice: number | null
+  question: { qid: string; text: string; options: string[]; image: string | null; kind: string; time_left: number } | null
+  reveal: { correct: number; explain: string; movie_id: number; next_in: number } | null
+}
+
+export interface DigestItem {
+  date: string
+  kind: 'pick' | 'anniversary' | 'quiz'
+  movie_id: number | null
+  title: string
+  body: string
+}
+
 export interface QuizAnswer {
   right: boolean
   correct: number
@@ -183,14 +216,21 @@ const ERRORS: Record<string, string> = {
   not_found: 'Ничего не нашлось.',
   unauthorized: 'Нужно войти заново.',
   account_gone: 'Аккаунт не найден. Войдите заново.',
+  room_not_found: 'Комната не найдена. Проверьте код.',
+  room_full: 'В комнате уже 10 игроков.',
+  room_finished: 'Игра в этой комнате уже закончилась.',
+  not_host: 'Это может сделать только ведущий.',
+  question_closed: 'Вопрос уже закрыт.',
+  not_in_room: 'Вы не в этой комнате.',
+  room_busy: 'Сервер занят, попробуйте ещё раз.',
 }
 
 export function errorText(e: unknown): string {
   const code = e instanceof ApiError ? e.code : typeof e === 'string' ? e : 'network'
-  return ERRORS[code] ?? `Ошибка: ${code}`
+  return ERRORS[code] ? t(ERRORS[code]) : t('Ошибка: {code}', { code })
 }
 
-export const deviceName = () => (Capacitor.getPlatform() === 'web' ? 'Браузер' : 'Android')
+export const deviceName = () => (Capacitor.getPlatform() === 'web' ? t('Браузер') : 'Android')
 
 // --- сессия и автоматическое обновление токена ---------------------------------------
 
@@ -217,7 +257,7 @@ export async function dropSession(): Promise<void> {
 }
 
 async function call(path: string, init: RequestInit = {}, auth = false): Promise<Response> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Lang': lang() }
   if (auth && session) headers.Authorization = `Bearer ${session.access}`
   try {
     return await fetch(API_URL + path, { ...init, headers })
@@ -305,6 +345,21 @@ export const api = {
   quizQuestion: (exclude: number[]) => authed<QuizQuestion>(`/v1/quiz/question?exclude=${exclude.join(',')}`),
   quizAnswer: (qid: string, choice: number) =>
     authed<QuizAnswer>('/v1/quiz/answer', { method: 'POST', body: JSON.stringify({ qid, choice }) }),
+
+  // --- онлайн-квиз ---
+  roomCreate: (total: number, name?: string) =>
+    authed<Room>('/v1/rooms', { method: 'POST', body: JSON.stringify({ total, name: name || null }) }),
+  roomJoin: (code: string, name?: string) =>
+    authed<Room>(`/v1/rooms/${encodeURIComponent(code)}/join`, { method: 'POST', body: JSON.stringify({ name: name || null }) }),
+  room: (code: string) => authed<Room>(`/v1/rooms/${encodeURIComponent(code)}`),
+  roomStart: (code: string) => authed<Room>(`/v1/rooms/${encodeURIComponent(code)}/start`, { method: 'POST' }),
+  roomAnswer: (code: string, qid: string, choice: number) =>
+    authed<Room>(`/v1/rooms/${encodeURIComponent(code)}/answer`, { method: 'POST', body: JSON.stringify({ qid, choice }) }),
+  roomLeave: (code: string) => authed<{ ok: boolean }>(`/v1/rooms/${encodeURIComponent(code)}/leave`, { method: 'POST' }),
+  roomKick: (code: string, player: number) =>
+    authed<Room>(`/v1/rooms/${encodeURIComponent(code)}/kick`, { method: 'POST', body: JSON.stringify({ player }) }),
+
+  digest: (dates: string[]) => authed<{ items: DigestItem[] }>(`/v1/digest?dates=${dates.join(',')}`),
 
   logout: async () => {
     if (!session) return
