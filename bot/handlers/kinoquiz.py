@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import time
 import uuid
 from html import escape
 
@@ -24,6 +25,7 @@ from ..db import DB
 from ..tmdb import TMDB
 from ..trivia import Question, make_question, make_round
 from ..ui import BTN_QUIZ, NO_PREVIEW, DuelCb, TrivCb
+from .kinoshow import start_setup
 
 log = logging.getLogger(__name__)
 router = Router(name="kinoquiz")
@@ -217,9 +219,11 @@ def _group_keys(chat_id: int) -> tuple[str, str]:
 
 @router.message(Command("quiz"), F.chat.type.in_({"group", "supergroup"}))
 async def group_quiz(message: Message, command: CommandObject, bot: Bot, db: DB, tmdb: TMDB, redis: Redis) -> None:
-    count = GROUP_DEFAULT
-    if command.args and command.args.strip().isdigit():
-        count = max(GROUP_MIN, min(GROUP_MAX, int(command.args.strip())))
+    """/quiz — большой КиноКвиз с подготовкой (kinoshow.py); /quiz N — быстрые N вопросов, как раньше."""
+    if not (command.args and command.args.strip().isdigit()):
+        await start_setup(message, bot, redis)
+        return
+    count = max(GROUP_MIN, min(GROUP_MAX, int(command.args.strip())))
     active, stop = _group_keys(message.chat.id)
     ttl = count * (GROUP_OPEN + 10) + 120
     if not await redis.set(active, message.from_user.id, nx=True, ex=ttl):
@@ -318,6 +322,14 @@ async def finish_group(bot: Bot, chat_id: int, game_id: int, asked: int, db: DB,
 
 @router.poll_answer()
 async def on_poll_answer(answer: PollAnswer, redis: Redis) -> None:
+    if not answer.user or not answer.option_ids:
+        return
+    if await redis.exists(f"show:poll:{answer.poll_id}"):  # большой КиноКвиз: считает движок, тут только запись
+        key = f"show:ans:{answer.poll_id}"
+        await redis.hset(key, answer.user.id, json.dumps(
+            {"o": answer.option_ids[0], "t": time.time(), "n": answer.user.first_name or "Игрок"}, ensure_ascii=False))
+        await redis.expire(key, 7200)
+        return
     raw = await redis.get(f"quiz:poll:{answer.poll_id}")
     if not raw or not answer.user or not answer.option_ids:
         return

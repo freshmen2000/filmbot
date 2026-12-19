@@ -1,4 +1,5 @@
 from . import (
+    applogin,
     card,
     carousel,
     common,
@@ -6,6 +7,7 @@ from . import (
     importer,
     inline,
     kinoquiz,
+    kinoshow,
     library,
     person,
     quiz,
@@ -19,6 +21,7 @@ from . import (
 # Порядок важен: команды и кнопки меню раньше всего, ожидание текста (отзыв, импорт) — до поиска,
 # свободный текст (поиск) — последним.
 routers = [
+    applogin.router,   # /start login_… (вход в приложение) — раньше общего /start
     common.router,
     review.router,
     importer.router,
@@ -32,6 +35,7 @@ routers = [
     library.router,
     reports.router,
     kinoquiz.router,
+    kinoshow.router,
     frames.router,
     search.router,
 ]

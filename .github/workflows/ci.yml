@@ -21,7 +21,12 @@ jobs:
           ruff check .
 
       - name: Byte-compile
-        run: python -m compileall -q bot
+        run: python -m compileall -q bot api
+
+      - name: Tests (auth)
+        run: |
+          pip install pytest "PyJWT>=2.9"
+          python -m pytest tests -q
 
       - name: Build Docker image
         run: docker build -t kinokot:ci .

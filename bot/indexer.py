@@ -12,6 +12,7 @@ import argparse
 import asyncio
 import logging
 import time
+from datetime import date, timedelta
 
 import httpx
 from redis.asyncio import Redis
@@ -49,6 +50,26 @@ async def collect_films(tmdb: TMDB, total: int) -> list[dict]:
     return list(films.values())[:total]
 
 
+async def collect_fresh(tmdb: TMDB, total: int, days: int = 730) -> list[dict]:
+    """Новинки за последние ~2 года по популярности: у них ещё мало оценок, и в общий список они не попадают."""
+    today = date.today()
+    params = {"sort_by": "popularity.desc", "vote_count.gte": 5, "include_adult": "false",
+              "primary_release_date.gte": (today - timedelta(days=days)).isoformat(),
+              "primary_release_date.lte": today.isoformat()}
+    films: dict[int, dict] = {}
+    page = 1
+    while len(films) < total and page <= 500:
+        results = (await tmdb.discover(params, page)).get("results", [])
+        if not results:
+            break
+        for m in results:
+            if m.get("title") and m["id"] not in films:
+                year = (m.get("release_date") or "")[:4]
+                films[m["id"]] = {"id": m["id"], "title": m["title"], "year": int(year) if year.isdigit() else None}
+        page += 1
+    return list(films.values())[:total]
+
+
 async def frame_paths(tmdb: TMDB, movie_id: int, per_film: int) -> list[str]:
     backdrops = (await tmdb.images(movie_id)).get("backdrops", [])
     textless = [b for b in backdrops if not b.get("iso_639_1") and b.get("file_path")]
@@ -83,6 +104,8 @@ async def index_film(film: dict, per_film: int, tmdb: TMDB, http: httpx.AsyncCli
 async def main() -> None:
     parser = argparse.ArgumentParser(description="Индексация кадров TMDB для поиска по кадру")
     parser.add_argument("--films", type=int, default=5000, help="сколько фильмов в индексе (всего)")
+    parser.add_argument("--fresh", type=int, default=0,
+                        help="вместо общего списка — столько новинок за 2 года (для еженедельного обновления)")
     parser.add_argument("--per-film", type=int, default=10, help="кадров на фильм")
     parser.add_argument("--concurrency", type=int, default=6, help="фильмов одновременно")
     args = parser.parse_args()
@@ -104,7 +127,7 @@ async def main() -> None:
     http = httpx.AsyncClient(proxy=cfg.proxy_url, timeout=30)
     vision = Vision(cfg.vision_url)
     try:
-        films = await collect_films(tmdb, args.films)
+        films = await collect_fresh(tmdb, args.fresh) if args.fresh else await collect_films(tmdb, args.films)
         done_ids = {r["tmdb_id"] for r in await db.pool.fetch("SELECT tmdb_id FROM frame_movies")}
         todo = [f for f in films if f["id"] not in done_ids]
         log.info("Фильмов в списке: %d, уже в индексе: %d, осталось: %d", len(films), len(films) - len(todo),

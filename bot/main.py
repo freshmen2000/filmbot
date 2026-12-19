@@ -22,7 +22,7 @@ from .vision import Vision
 
 GROUP_COMMANDS = [
     BotCommand(command="vote", description="Что смотрим вечером? Голосование"),
-    BotCommand(command="quiz", description="КиноКвиз для всех (можно /quiz 10)"),
+    BotCommand(command="quiz", description="КиноКвиз: командами или каждый за себя"),
     BotCommand(command="quiztop", description="Рейтинг КиноКвиза в беседе"),
     BotCommand(command="stopquiz", description="Остановить КиноКвиз"),
 ]

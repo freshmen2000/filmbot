@@ -354,3 +354,9 @@ class DB:
                       AVG(top_score - COALESCE(second_score, 0)) AS margin
                  FROM frame_feedback GROUP BY verdict, sure ORDER BY sure DESC, verdict""")
         return [dict(r) for r in rows]
+
+    async def quiz_team_results(self, game_id: int, teams: list[tuple[int, str, int, list[int]]]) -> None:
+        await self.pool.executemany(
+            """INSERT INTO quiz_team_results (game_id, team_no, name, points, members) VALUES ($1, $2, $3, $4, $5)
+               ON CONFLICT (game_id, team_no) DO UPDATE SET points = EXCLUDED.points""",
+            [(game_id, no, name, pts, members) for no, name, pts, members in teams])

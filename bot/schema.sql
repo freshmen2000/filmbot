@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS frame_feedback (
 -- Кадры из официальных трейлеров (v2.3): какие фильмы уже обработаны.
 CREATE TABLE IF NOT EXISTS trailer_runs (
     tmdb_id      INTEGER PRIMARY KEY,
-    status       TEXT NOT NULL,          -- ok / no_trailer / no_frames
+    status       TEXT NOT NULL,          -- ok / no_trailer / unavailable / no_frames
     frames       INTEGER NOT NULL DEFAULT 0,
     processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -159,3 +159,48 @@ CREATE TABLE IF NOT EXISTS actor_runs (   -- чьи портреты уже об
     faces        INTEGER NOT NULL DEFAULT 0,
     processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- КиноКвиз командами (v2.5): итог каждой команды в игре.
+CREATE TABLE IF NOT EXISTS quiz_team_results (
+    game_id  BIGINT NOT NULL REFERENCES quiz_games(id) ON DELETE CASCADE,
+    team_no  SMALLINT NOT NULL,
+    name     TEXT NOT NULL,
+    points   INTEGER NOT NULL,
+    members  BIGINT[] NOT NULL,
+    PRIMARY KEY (game_id, team_no)
+);
+
+-- ===== Приложение и веб-версия (v3.0): аккаунты, привязки к провайдерам, сессии ======================
+-- Аккаунт приложения отдельный от users (там id = Telegram id). Гость = аккаунт без привязок.
+CREATE TABLE IF NOT EXISTS app_accounts (
+    id           BIGSERIAL PRIMARY KEY,
+    display_name TEXT,
+    avatar_url   TEXT,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Кто стоит за аккаунтом: telegram (subject = Telegram id), yandex, vk (subject = id у провайдера).
+CREATE TABLE IF NOT EXISTS app_identities (
+    provider   TEXT   NOT NULL CHECK (provider IN ('telegram', 'yandex', 'vk')),
+    subject    TEXT   NOT NULL,
+    account_id BIGINT NOT NULL REFERENCES app_accounts (id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS app_identities_account ON app_identities (account_id);
+
+-- Refresh-токены (только SHA-256). family — цепочка ротаций одного входа: повтор старого токена
+-- отзывает всю цепочку.
+CREATE TABLE IF NOT EXISTS app_sessions (
+    id           BIGSERIAL PRIMARY KEY,
+    account_id   BIGINT NOT NULL REFERENCES app_accounts (id) ON DELETE CASCADE,
+    family       UUID   NOT NULL,
+    refresh_hash BYTEA  NOT NULL UNIQUE,
+    device       TEXT,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at   TIMESTAMPTZ NOT NULL,
+    revoked_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS app_sessions_family ON app_sessions (family);
+CREATE INDEX IF NOT EXISTS app_sessions_account ON app_sessions (account_id);

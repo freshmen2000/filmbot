@@ -4,3 +4,6 @@
 xray
 __pycache__
 *.pyc
+app
+docs
+tests

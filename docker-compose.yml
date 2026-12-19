@@ -33,6 +33,36 @@ services:
       DATABASE_URL: postgresql://kinokot:${POSTGRES_PASSWORD}@postgres:5432/kinokot
       REDIS_URL: redis://redis:6379/0
       PROXY_URL: http://xray:8080
+      YTDLP_EXTRA_ARGS: "--extractor-args youtubepot-bgutilhttp:base_url=http://pot:4416"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      pot:
+        condition: service_started
+
+  # Провайдер PO-токенов для yt-dlp (BgUtils): нужен, когда YouTube просит подтвердить, что запрос не от бота.
+  pot:
+    image: brainicism/bgutil-ytdlp-pot-provider
+    container_name: filmbot-pot
+    profiles: ["tools"]
+    init: true
+    restart: "no"
+
+  # HTTP API для приложения и веб-версии (v3.0): вход гостем / через Telegram / Яндекс ID / VK ID.
+  # Пока доступно только в домашней сети: http://192.168.0.128:8090. Наружу — позже через nginx на VPS.
+  api:
+    image: kinokot:dev          # тот же образ, что у бота
+    container_name: filmbot-api
+    restart: unless-stopped
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://kinokot:${POSTGRES_PASSWORD}@postgres:5432/kinokot
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "192.168.0.128:8090:8080"   # только домашняя сеть; 127.0.0.1:8080 занят xray, 127.0.0.1:8090 — soroka-api
     depends_on:
       postgres:
         condition: service_healthy

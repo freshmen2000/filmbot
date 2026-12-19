@@ -14,7 +14,9 @@
 import argparse
 import asyncio
 import logging
+import os
 import random
+import shlex
 import shutil
 import tempfile
 import time
@@ -39,19 +41,19 @@ DUPLICATE = 0.93     # сходство выше — почти тот же ка
 MAX_FAILS = 6        # столько ошибок yt-dlp подряд — скорее всего, YouTube начал ограничивать, останавливаемся
 
 
-def _best(videos: list[dict], types: tuple[str, ...], original_language: str | None) -> dict | None:
+def _ranked(videos: list[dict], types: tuple[str, ...], original_language: str | None) -> list[str]:
     pool = [v for v in videos if v.get("site") == "YouTube" and v.get("type") in types]
-    if not pool:
-        return None
-    return max(pool, key=lambda v: (v.get("type") == types[0], v.get("official", False),
-                                    v.get("iso_639_1") == original_language, v.get("iso_639_1") == "ru",
-                                    v.get("size") or 0))
+    pool.sort(key=lambda v: (v.get("type") == types[0], v.get("official", False),
+                             v.get("iso_639_1") == original_language, v.get("iso_639_1") == "ru",
+                             v.get("size") or 0), reverse=True)
+    return [v["key"] for v in pool[:3]]
 
 
-def pick_videos(videos: list[dict], original_language: str | None) -> list[str]:
-    """Официальные видео из TMDB: лучший трейлер и лучший отрывок (Clip), если есть. → YouTube-ключи."""
-    picked = [_best(videos, ("Trailer", "Teaser"), original_language), _best(videos, ("Clip",), original_language)]
-    return [v["key"] for v in picked if v]
+def pick_videos(videos: list[dict], original_language: str | None) -> list[list[str]]:
+    """Официальные видео из TMDB: [трейлеры по убыванию качества, отрывки (Clip)]. Из каждой группы берём первое,
+    которое удалось скачать (ссылки в TMDB иногда ведут на удалённые или закрытые видео)."""
+    groups = [_ranked(videos, ("Trailer", "Teaser"), original_language), _ranked(videos, ("Clip",), original_language)]
+    return [g for g in groups if g]
 
 
 async def run(cmd: list[str], timeout: float) -> tuple[int, str]:
@@ -64,18 +66,28 @@ async def run(cmd: list[str], timeout: float) -> tuple[int, str]:
     return proc.returncode, out.decode(errors="replace")[-500:]
 
 
-async def download(key: str, workdir: Path, proxy: str | None) -> Path | None:
+UNAVAILABLE = ("private video", "video unavailable", "has been removed", "is not available", "account associated",
+               "copyright", "members-only", "age-restricted", "confirm your age")
+BLOCKED = ("not a bot", "http error 429", "too many requests")
+
+
+async def download(key: str, workdir: Path, proxy: str | None) -> tuple[Path | None, str]:
+    """→ (файл, причина): ok / unavailable (видео удалено или закрыто) / blocked (YouTube ограничивает) / error."""
     cmd = ["yt-dlp", "--no-playlist", "--quiet", "--no-warnings", "--retries", "3", "--sleep-requests", "1",
-           "-f", "bv*[height<=480][ext=mp4]/bv*[height<=480]/b[height<=480]", "-o", str(workdir / "v.%(ext)s"),
-           f"https://www.youtube.com/watch?v={key}"]
+           "-f", "bv*[height<=480][ext=mp4]/bv*[height<=480]/b[height<=480]", "-o", str(workdir / "v.%(ext)s")]
     if proxy:
-        cmd[1:1] = ["--proxy", proxy]
+        cmd += ["--proxy", proxy]
+    cmd += shlex.split(os.getenv("YTDLP_EXTRA_ARGS", ""))  # например, провайдер PO-токенов
+    cmd.append(f"https://www.youtube.com/watch?v={key}")
     code, out = await run(cmd, 240)
     files = list(workdir.glob("v.*"))
-    if code != 0 or not files:
-        log.warning("yt-dlp %s: %s", key, out.strip().splitlines()[-1:] or code)
-        return None
-    return files[0]
+    if code == 0 and files:
+        return files[0], "ok"
+    low = out.lower()
+    reason = ("blocked" if any(b in low for b in BLOCKED)
+              else "unavailable" if any(u in low for u in UNAVAILABLE) else "error")
+    log.warning("yt-dlp %s (%s): %s", key, reason, out.strip().splitlines()[-1:] or code)
+    return None, reason
 
 
 async def extract(video: Path, outdir: Path) -> list[Path]:
@@ -111,27 +123,30 @@ def dedupe(paths: list[Path], vectors: list[list[float]], limit: int) -> list[tu
 
 
 async def process(film: dict, args, tmdb: TMDB, vision: Vision, db: DB, proxy: str | None) -> tuple[str, int]:
-    """→ (статус, добавлено кадров). Статус: ok / no_trailer / download_failed / no_frames."""
+    """→ (статус, добавлено кадров). Статус: ok / no_trailer / unavailable / no_frames / download_failed / blocked."""
     videos = (await tmdb.videos(film["tmdb_id"])).get("results", [])
     details = await tmdb.movie(film["tmdb_id"])
-    keys = pick_videos(videos, details.get("original_language"))
-    if not keys:
+    groups = pick_videos(videos, details.get("original_language"))
+    if not groups:
         return "no_trailer", 0
     workdir = Path(tempfile.mkdtemp(prefix="trl-"))
     try:
         frames: list[Path] = []
-        failed = 0
-        for key in keys:
-            sub = workdir / key
-            sub.mkdir()
-            video = await download(key, sub, proxy)
-            if not video:
-                failed += 1
-                continue
-            frames += await extract(video, sub)
-            video.unlink(missing_ok=True)
-        if failed == len(keys):
-            return "download_failed", 0
+        reasons: list[str] = []
+        for keys in groups:
+            for key in keys:
+                sub = workdir / key
+                sub.mkdir()
+                video, reason = await download(key, sub, proxy)
+                reasons.append(reason)
+                if reason == "blocked":
+                    return "blocked", 0
+                if video:
+                    frames += await extract(video, sub)
+                    video.unlink(missing_ok=True)
+                    break
+        if "ok" not in reasons:
+            return ("unavailable" if all(r == "unavailable" for r in reasons) else "download_failed"), 0
         if not frames:
             return "no_frames", 0
         vectors: list[list[float]] = []
@@ -155,6 +170,8 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description="Кадры из трейлеров YouTube для поиска по кадру")
     parser.add_argument("--limit", type=int, default=300, help="сколько фильмов обработать за запуск")
     parser.add_argument("--per-film", type=int, default=30, help="максимум новых кадров на фильм")
+    parser.add_argument("--pause", type=float, nargs=2, default=(15, 30), metavar=("ОТ", "ДО"),
+                        help="пауза между фильмами, секунд (YouTube не любит частые запросы)")
     parser.add_argument("--max-frames", type=int, default=12,
                         help="брать фильмы, у которых сейчас не больше стольких кадров")
     args = parser.parse_args()
@@ -190,6 +207,10 @@ async def main() -> None:
                 continue
             stats[status] = stats.get(status, 0) + 1
             added += count
+            if status == "blocked":
+                log.error("YouTube просит подтвердить, что мы не бот (или 429). Останавливаюсь: повторите через "
+                          "несколько часов или включите провайдер PO-токенов (см. README).")
+                break
             fails = fails + 1 if status == "download_failed" else 0
             if status != "download_failed":
                 await db.pool.execute(
@@ -201,7 +222,7 @@ async def main() -> None:
                 log.error("%d ошибок скачивания подряд — похоже, YouTube ограничивает. Останавливаюсь, "
                           "повторите позже.", fails)
                 break
-            await asyncio.sleep(random.uniform(3, 8))  # не частим запросами к YouTube
+            await asyncio.sleep(random.uniform(*args.pause))  # не частим запросами к YouTube
         log.info("Готово за %.0f мин: +%d кадров, %s", (time.monotonic() - started) / 60, added, stats)
     finally:
         await vision.close()

@@ -23,7 +23,9 @@ FRAME_BASE = "https://image.tmdb.org/t/p/w780"
 OPTIONS = 4
 
 # Тип вопроса → вес (как часто встречается)
-WEIGHTS = {"frame": 3, "overview": 2, "actor": 2, "director": 1, "year": 1, "tagline": 1, "rating": 1}
+WEIGHTS = {"frame": 3, "overview": 2, "actor": 2, "director": 1, "year": 1, "tagline": 1, "rating": 1, "who": 1,
+           "emoji": 1}  # emoji — только если передана LLM
+PORTRAIT_BASE = "https://image.tmdb.org/t/p/h632"
 
 
 @dataclass
@@ -246,22 +248,126 @@ async def q_rating(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
                     explain, best["id"])
 
 
-BUILDERS = {"frame": q_frame, "overview": q_overview, "tagline": q_tagline, "year": q_year,
+async def q_who(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
+    """«Кто это?» — официальный портрет актёра из TMDB и 4 имени (того же пола)."""
+    d = await tmdb.movie(film["id"])
+    cast = [c for c in d.get("credits", {}).get("cast", [])[:4] if c.get("profile_path") and c.get("name")]
+    if not cast:
+        return None
+    star = random.choice(cast)
+    everyone = {c["name"] for c in d.get("credits", {}).get("cast", [])}
+    wrong: list[str] = []
+    for od in await _details(similar(film, pool, 8), tmdb):
+        for c in od.get("credits", {}).get("cast", [])[:5]:
+            if (c.get("name") and c["name"] not in everyone and c["name"] not in wrong
+                    and c.get("gender") == star.get("gender")):
+                wrong.append(c["name"])
+                break
+    if len(wrong) < 3:
+        return None
+    options, correct = _shuffle(star["name"], wrong[:3])
+    return Question("who", "Кто это?", options, correct,
+                    _cut(f"{star['name']} — «{film['title']}» ({film['year']})", 200), film["id"],
+                    PORTRAIT_BASE + star["profile_path"])
+
+
+EMOJI_SCHEMA = {"type": "object", "properties": {"emoji": {"type": "string"}}, "required": ["emoji"]}
+_LETTERS = re.compile(r"[0-9A-Za-zА-Яа-яЁё]")
+
+
+async def q_emoji(film: dict, pool: list[dict], tmdb: TMDB, llm, redis: Redis) -> Question | None:
+    """«Фильм в эмодзи»: загадку придумывает LLM по описанию из TMDB, ответ и варианты — из TMDB."""
+    key = f"trivia:emoji:v1:{film['id']}"
+    emoji = await redis.get(key)
+    if not emoji:
+        d = await tmdb.movie(film["id"])
+        overview = (d.get("overview") or "")[:700]
+        if len(overview) < 60:
+            return None
+        messages = [
+            {"role": "system", "content": "Ты придумываешь загадки для кино-викторины. Перескажи сюжет фильма "
+                                          "4–6 эмодзи так, чтобы знающий человек узнал фильм. Только эмодзи: без "
+                                          "букв, цифр и флагов. Не изображай название буквально. Верни JSON."},
+            {"role": "user", "content": f"Фильм: {film['title']} ({film['year']}). Сюжет: {overview}"},
+        ]
+        try:
+            raw = (await llm.chat_json(messages, EMOJI_SCHEMA)).get("emoji", "")
+        except Exception as exc:  # noqa: BLE001 — LLM недоступна: раунд заменится другим вопросом
+            log.warning("эмодзи для %s: %s", film["id"], exc)
+            return None
+        emoji = "".join(raw.split())
+        if _LETTERS.search(emoji) or not 3 <= len(emoji) <= 30:
+            return None
+        await redis.set(key, emoji, ex=30 * 86400)
+    options, correct = _title_options(film, pool)
+    return Question("emoji", f"Угадай фильм по эмодзи: {emoji}", options, correct, _explain(film), film["id"])
+
+
+TEAM_NAMES_SCHEMA = {"type": "object", "properties": {"names": {"type": "array", "items": {"type": "string"}}},
+                     "required": ["names"]}
+FALLBACK_NAMES = ["Крёстные котики", "Терминаторы на пенсии", "Попкорн-мафия", "Форсаж на самокатах",
+                  "Властелины пульта", "Джедаи с дивана", "Бригада 2.0", "Титаник уже тонет", "Матрица с котом",
+                  "Неуловимые зрители", "Охотники за трейлерами", "Звёздные бармаглоты"]
+
+
+async def team_name_ideas(llm, count: int = 3) -> list[str]:
+    """Смешные названия команд от LLM; если её нет — из запасного списка."""
+    if llm:
+        try:
+            raw = await llm.chat_json([
+                {"role": "system", "content": "Придумай смешные короткие названия команд для кино-викторины "
+                                              "на русском: с отсылками к известным фильмам, до 25 символов, "
+                                              "без грубостей. Верни JSON."},
+                {"role": "user", "content": f"Нужно {count + 2} названий."},
+            ], TEAM_NAMES_SCHEMA)
+            names = [n.strip()[:25] for n in raw.get("names", []) if isinstance(n, str) and 3 <= len(n.strip()) <= 30]
+            if len(names) >= count:
+                return random.sample(names, count)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("названия команд: %s", exc)
+    return random.sample(FALLBACK_NAMES, count)
+
+
+def frame_stages(data: bytes) -> list[bytes]:
+    """«Кадр по частям»: крупная мозаика → помельче → чёткий кадр (JPEG)."""
+    import io
+
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(data)).convert("RGB")
+    img.thumbnail((780, 780))
+    stages = []
+    for blocks in (14, 40, 0):
+        if blocks:
+            small = img.resize((blocks, max(1, round(blocks * img.height / img.width))), Image.BILINEAR)
+            stage = small.resize(img.size, Image.NEAREST)
+        else:
+            stage = img
+        buf = io.BytesIO()
+        stage.save(buf, "JPEG", quality=85)
+        stages.append(buf.getvalue())
+    return stages
+
+
+BUILDERS = {"frame": q_frame, "who": q_who, "overview": q_overview, "tagline": q_tagline, "year": q_year,
             "director": q_director, "actor": q_actor, "rating": q_rating}
 
 
 async def make_question(tmdb: TMDB, redis: Redis, used: set[int] | None = None,
-                        kinds: list[str] | None = None) -> Question | None:
-    """Один случайный вопрос о фильме, которого ещё не было в этой игре."""
+                        kinds: list[str] | None = None, llm=None) -> Question | None:
+    """Один случайный вопрос о фильме, которого ещё не было в этой игре. emoji — только с llm."""
     used = used if used is not None else set()
     pool = await film_pool(tmdb, redis)
-    kinds = kinds or list(WEIGHTS)
+    kinds = [k for k in (kinds or list(WEIGHTS)) if k != "emoji" or llm] or ["frame"]
     weights = [WEIGHTS[k] for k in kinds]
     for _ in range(8):
         film = random.choice([f for f in pool if f["id"] not in used] or pool)
         kind = random.choices(kinds, weights)[0]
         try:
-            q = await BUILDERS[kind](film, pool, tmdb)
+            if kind == "emoji":
+                q = await q_emoji(film, pool, tmdb, llm, redis)
+            else:
+                q = await BUILDERS[kind](film, pool, tmdb)
         except TMDBError as exc:
             log.warning("КиноКвиз: %s для %s: %s", kind, film["id"], exc)
             q = None

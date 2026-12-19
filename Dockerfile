@@ -15,6 +15,7 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY bot ./bot
+COPY api ./api
 
 # Бот не работает под root
 RUN useradd --system --uid 10001 app
@@ -30,7 +31,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
-RUN pip install "yt-dlp[default]"
+# + плагин PO-токенов: yt-dlp получает токен у сервиса pot (compose), как браузер, — против «Sign in to confirm you're not a bot»
+RUN pip install "yt-dlp[default]" bgutil-ytdlp-pot-provider
 USER app
 ENTRYPOINT ["python", "-m", "bot.trailers"]
 CMD []
