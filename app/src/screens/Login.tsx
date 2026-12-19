@@ -60,7 +60,7 @@ export default function Login() {
 
   return (
     <main className="screen login">
-      <div className="logo">🐈</div>
+      <img className="logo-img" src="/icon-192.png" alt="КиноКот" />
       <h1>КиноКот</h1>
       <p className="muted">Фильмы под настроение, поиск по кадру и киноквизы</p>
 

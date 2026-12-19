@@ -30,7 +30,7 @@ export default function Profile({ me }: { me: Me }) {
   }
 
   return (
-    <main className="screen">
+    <main className="screen with-tabs">
       <header className="profile">
         {me.avatar_url ? <img className="avatar" src={me.avatar_url} alt="" /> : <div className="avatar">🐈</div>}
         <div>
@@ -67,9 +67,13 @@ export default function Profile({ me }: { me: Me }) {
       )}
       {flow.error && <p className="error">{flow.error}</p>}
 
-      <section className="card soon">
-        <h3>Скоро здесь</h3>
-        <p className="muted">🔎 Поиск обычными словами · 🖼 Поиск по кадру · 🎬 Моя библиотека · 🧠 КиноКвиз</p>
+      <section className="card">
+        <h3>О приложении</h3>
+        <p className="muted">
+          КиноКот {__APP_VERSION__}. Есть и бот в Telegram — @KinoKot4u_bot: если привязать Telegram, «Мои фильмы» будут
+          общими в боте и в приложении.
+        </p>
+        <p className="fine">Данные о фильмах — TMDB. Этот продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.</p>
       </section>
 
       <div className="actions bottom">

@@ -44,8 +44,36 @@ class AccountRepo:
         await self.pool.execute("UPDATE app_accounts SET last_seen = now() WHERE id = $1", account_id)
 
     async def delete_account(self, account_id: int) -> None:
-        # Привязки и сессии удаляются каскадом (ON DELETE CASCADE).
+        # Библиотека аккаунта без Telegram живёт под users.id = -id аккаунта. Библиотеку Telegram-пользователя
+        # не трогаем: она общая с ботом. Привязки и сессии удаляются каскадом (ON DELETE CASCADE).
+        await self.pool.execute("DELETE FROM users WHERE id = $1", -account_id)
         await self.pool.execute("DELETE FROM app_accounts WHERE id = $1", account_id)
+
+    # --- библиотека фильмов (таблицы бота users / user_movies) ------------------------------
+
+    async def ensure_library_user(self, uid: int, name: str | None) -> None:
+        """Строка в users для библиотеки. Отрицательный id — аккаунт приложения без Telegram:
+        ему не шлём Кино-итоги и рассылки (active = FALSE)."""
+        await self.pool.execute(
+            """INSERT INTO users (id, first_name, active, reports_enabled) VALUES ($1, $2, $3, $3)
+               ON CONFLICT (id) DO NOTHING""", uid, name, uid > 0)
+
+    async def move_library(self, from_uid: int, to_uid: int) -> None:
+        """Перенос библиотеки (гость → Telegram или в существующий аккаунт). Совпадения — в пользу цели."""
+        if from_uid == to_uid:
+            return
+        async with self.pool.acquire() as conn, conn.transaction():
+            if not await conn.fetchval("SELECT 1 FROM user_movies WHERE user_id = $1 LIMIT 1", from_uid):
+                return
+            await conn.execute(
+                """INSERT INTO users (id, active, reports_enabled) VALUES ($1, $2, $2) ON CONFLICT (id) DO NOTHING""",
+                to_uid, to_uid > 0)
+            await conn.execute(
+                """INSERT INTO user_movies (user_id, tmdb_id, status, rating, review, added_at, watched_at)
+                   SELECT $2, tmdb_id, status, rating, review, added_at, watched_at FROM user_movies
+                    WHERE user_id = $1
+                   ON CONFLICT (user_id, tmdb_id) DO NOTHING""", from_uid, to_uid)
+            await conn.execute("DELETE FROM user_movies WHERE user_id = $1", from_uid)
 
     # --- привязки к провайдерам -------------------------------------------
 

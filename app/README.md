@@ -2,6 +2,9 @@
 
 React + Vite + Capacitor. Ходит в API КиноКота (`../api`, описание — `../docs/api-auth.md`).
 
+## v1.0
+- Главная (подборки, случайный, под настроение), поиск словами и по кадру, карточка, актёры, КиноКвиз, «Мои фильмы» (общие с ботом при привязке Telegram), профиль.
+
 ## v0.1
 - Вход: гость, Telegram (через бота, с кодом сверки), Яндекс ID, VK ID — кнопки берутся из `/v1/auth/providers`.
 - Профиль: имя и аватар, привязка других способов входа, выход, удаление аккаунта.
@@ -31,3 +34,14 @@ GitHub → Actions → **app** → последний запуск → Artifacts
 docker run --rm -it -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app -p 5173:5173 node:22 npm run dev
 ```
 Открыть `http://192.168.0.128:5173` (API должен разрешать этот origin: `API_CORS_ORIGINS` в `../.env`).
+
+## Ключ подписи (один раз)
+Без него каждая сборка подписана случайным ключом и не ставится поверх предыдущей.
+```bash
+cd ~ && docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD":/k -w /k eclipse-temurin:21 \
+  keytool -genkeypair -v -keystore kinokot-release.jks -alias kinokot -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 kinokot-release.jks   # → секрет ANDROID_KEYSTORE_B64
+```
+Секреты репозитория (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` (= kinokot), `ANDROID_KEY_PASSWORD`. Файл `.jks` и пароли — в KeePass: без них нельзя выпустить
+обновление в RuStore. В git ключ не попадает (`*.jks` в .gitignore).

@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { api, errorText, imgUrl, type Item, type PersonItem } from './api'
+import { useNav } from './nav'
+
+/** Загрузка данных: {data, error, loading, reload}. */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const run = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      setData(await fn())
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setLoading(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+  useEffect(() => {
+    void run()
+  }, [run])
+  return { data, setData, error, loading, reload: run }
+}
+
+export const Spinner = () => <div className="spinner" />
+
+export function Loading({ text }: { text?: string }) {
+  return (
+    <div className="loading">
+      <Spinner />
+      {text && <p className="muted">{text}</p>}
+    </div>
+  )
+}
+
+export function ErrorBox({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  return (
+    <div className="card error-box">
+      <p>{text}</p>
+      {onRetry && (
+        <button className="btn ghost small" onClick={onRetry}>
+          Повторить
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function Poster({ src, alt }: { src: string | null; alt: string }) {
+  const url = imgUrl(src)
+  return url ? <img className="poster" src={url} alt={alt} loading="lazy" /> : <div className="poster empty">🎬</div>
+}
+
+export function MovieTile({ m }: { m: Item }) {
+  const { push } = useNav()
+  return (
+    <button className="tile" onClick={() => push({ kind: 'movie', id: m.id })}>
+      <Poster src={m.poster} alt={m.title} />
+      {m.my_rating ? <span className="badge mine">★ {m.my_rating}</span> : m.rating ? <span className="badge">★ {m.rating}</span> : null}
+      <span className="tile-title">{m.title}</span>
+      {m.year && <span className="tile-year">{m.year}</span>}
+    </button>
+  )
+}
+
+export function Row({ title, items, onMore }: { title: string; items: Item[]; onMore?: () => void }) {
+  if (!items.length) return null
+  return (
+    <section className="row">
+      <div className="row-head">
+        <h3>{title}</h3>
+        {onMore && (
+          <button className="link" onClick={onMore}>
+            Все
+          </button>
+        )}
+      </div>
+      <div className="row-scroll">
+        {items.map((m) => (
+          <MovieTile key={m.id} m={m} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** Сетка фильмов с подгрузкой «Показать ещё» по курсору. */
+export function Grid({ items, cursor }: { items: Item[]; cursor?: string | null }) {
+  const [list, setList] = useState(items)
+  const [next, setNext] = useState(cursor ?? null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    setList(items)
+    setNext(cursor ?? null)
+  }, [items, cursor])
+  const more = async () => {
+    if (!next) return
+    setBusy(true)
+    setErr(null)
+    try {
+      const page = await api.more(next)
+      const seen = new Set(list.map((m) => m.id))
+      setList([...list, ...page.items.filter((m) => !seen.has(m.id))])
+      setNext(page.cursor)
+    } catch (e) {
+      setErr(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <div className="grid">
+        {list.map((m) => (
+          <MovieTile key={m.id} m={m} />
+        ))}
+      </div>
+      {err && <p className="error">{err}</p>}
+      {next && (
+        <button className="btn ghost" disabled={busy} onClick={more}>
+          {busy ? 'Загружаю…' : 'Показать ещё'}
+        </button>
+      )}
+    </>
+  )
+}
+
+export function PeopleRow({ people }: { people: PersonItem[] }) {
+  const { push } = useNav()
+  if (!people.length) return null
+  return (
+    <div className="row-scroll people">
+      {people.map((p) => (
+        <button key={p.id} className="person-chip" onClick={() => push({ kind: 'person', id: p.id })}>
+          {imgUrl(p.photo) ? <img src={imgUrl(p.photo)} alt="" loading="lazy" /> : <span className="ph">🎭</span>}
+          <span>{p.name}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function PageHeader({ title, right }: { title?: string; right?: ReactNode }) {
+  const { pop } = useNav()
+  return (
+    <header className="page-head">
+      <button className="back" onClick={pop} aria-label="Назад">
+        ←
+      </button>
+      {title && <h2>{title}</h2>}
+      <span className="spacer" />
+      {right}
+    </header>
+  )
+}
+
+export function fmtRuntime(min: number | null): string {
+  if (!min) return ''
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return h ? `${h} ч ${m ? `${m} мин` : ''}`.trim() : `${m} мин`
+}

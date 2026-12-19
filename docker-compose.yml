@@ -61,6 +61,7 @@ services:
     environment:
       DATABASE_URL: postgresql://kinokot:${POSTGRES_PASSWORD}@postgres:5432/kinokot
       REDIS_URL: redis://redis:6379/0
+      PROXY_URL: http://xray:8080       # TMDB, картинки, Википедия — как у бота
     ports:
       - "192.168.0.128:8090:8080"   # только домашняя сеть; 127.0.0.1:8080 занят xray, 127.0.0.1:8090 — soroka-api
     depends_on:
@@ -68,6 +69,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      xray:
+        condition: service_started
 
   worker:
     image: kinokot:dev          # тот же образ, что у бота

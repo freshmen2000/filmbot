@@ -20,6 +20,124 @@ export interface Me {
   guest: boolean
 }
 
+export interface Item {
+  id: number
+  title: string
+  year: string | number | null
+  rating: number | null
+  genres: string[]
+  overview: string
+  poster: string | null
+  my_rating?: number | null
+  score?: number
+}
+
+export interface Paged {
+  items: Item[]
+  cursor: string | null
+}
+
+export interface PersonItem {
+  id: number
+  name: string
+  photo: string | null
+  known_for: string[]
+}
+
+export interface SearchResult extends Paged {
+  kind: 'results' | 'selection' | 'people' | 'empty'
+  summary: string | null
+  people: PersonItem[]
+}
+
+export interface LibStatus {
+  status: 'want' | 'watched'
+  rating: number | null
+}
+
+export interface Movie {
+  id: number
+  title: string
+  original_title: string | null
+  year: string | null
+  runtime: number | null
+  genres: string[]
+  countries: string[]
+  rating: number
+  votes: number
+  tagline: string | null
+  overview: string
+  poster: string | null
+  backdrop: string | null
+  director: { id: number; name: string } | null
+  cast: { id: number; name: string; character: string | null; photo: string | null }[]
+  trailer: { key: string; url: string; name: string | null } | null
+  facts: string[]
+  wiki_url: string | null
+  status: LibStatus | null
+}
+
+export interface Person {
+  id: number
+  name: string
+  photo: string | null
+  bio: string
+  birthday: string | null
+  place: string | null
+  view: 'best' | 'new' | 'films'
+  items: Item[]
+}
+
+export interface MoodQuestion {
+  key: string
+  text: string
+  multi: boolean
+  options: { value: string; label: string }[]
+}
+
+export interface Library {
+  items: Item[]
+  next_page: number | null
+  counts: { want: number; watched: number }
+  shared_with_bot: boolean
+}
+
+export interface LibStats {
+  films: number
+  minutes: number
+  avg_rating: number | null
+  top_genre: string | null
+  best: { title: string; rating: number } | null
+}
+
+export interface FramesResult {
+  found: boolean
+  sure?: boolean
+  frames?: number
+  indexed_movies: number
+  items: Item[]
+}
+
+export interface QuizQuestion {
+  qid: string
+  kind: string
+  text: string
+  options: string[]
+  image: string | null
+  movie_id: number
+}
+
+export interface QuizAnswer {
+  right: boolean
+  correct: number
+  explain: string
+  movie_id: number
+}
+
+/** Картинки приходят относительными адресами (/v1/img/...) — их отдаёт наш сервер. */
+export const imgUrl = (p: string | null | undefined): string | undefined =>
+  p ? (p.startsWith('/') ? API_URL + p : p) : undefined
+
 export interface FlowStart {
   flow_id: string
   open_url: string
@@ -47,6 +165,16 @@ const ERRORS: Record<string, string> = {
   provider_error: 'Сервис входа ответил ошибкой. Попробуйте ещё раз.',
   user_denied: 'Вход отменён.',
   access_denied: 'Вход отменён.',
+  tmdb_unavailable: 'База фильмов сейчас не отвечает. Попробуйте через минуту.',
+  vision_unavailable: 'Распознавание кадров сейчас не работает. Попробуйте позже.',
+  frames_disabled: 'Поиск по кадру выключен на сервере.',
+  frames_index_empty: 'Индекс кадров ещё готовится.',
+  bad_image: 'Не получилось прочитать картинку.',
+  quiz_unavailable: 'Не получилось придумать вопрос. Попробуйте ещё раз.',
+  question_expired: 'Вопрос устарел — берём следующий.',
+  not_found: 'Ничего не нашлось.',
+  unauthorized: 'Нужно войти заново.',
+  account_gone: 'Аккаунт не найден. Войдите заново.',
 }
 
 export function errorText(e: unknown): string {
@@ -146,6 +274,28 @@ export const api = {
   me: () => authed<Me>('/v1/me'),
 
   deleteMe: () => authed<void>('/v1/me', { method: 'DELETE' }),
+
+  // --- фильмы ---
+  feed: () => authed<{ sections: { key: string; title: string; items: Item[] }[] }>('/v1/feed'),
+  random: () => authed<Item>('/v1/random'),
+  search: (q: string) => authed<SearchResult>(`/v1/search?q=${encodeURIComponent(q)}`),
+  more: (cursor: string) => authed<Paged>(`/v1/more?cursor=${encodeURIComponent(cursor)}`),
+  moodQuestions: () => authed<{ questions: MoodQuestion[] }>('/v1/mood'),
+  mood: (answers: Record<string, string | string[]>) =>
+    authed<Paged>('/v1/mood', { method: 'POST', body: JSON.stringify(answers) }),
+  movie: (id: number) => authed<Movie>(`/v1/movies/${id}`),
+  similar: (id: number) => authed<{ items: Item[] }>(`/v1/movies/${id}/similar`),
+  person: (id: number, view: Person['view'] = 'best') => authed<Person>(`/v1/people/${id}?view=${view}`),
+  library: (status: 'want' | 'watched', page = 0) => authed<Library>(`/v1/library?status=${status}&page=${page}`),
+  libraryStats: () => authed<LibStats>('/v1/library/stats'),
+  setStatus: (id: number, body: { status?: 'want' | 'watched'; rating?: number }) =>
+    authed<LibStatus>(`/v1/library/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  removeFromLibrary: (id: number) => authed<void>(`/v1/library/${id}`, { method: 'DELETE' }),
+  frames: (images: string[]) =>
+    authed<FramesResult>('/v1/frames', { method: 'POST', body: JSON.stringify({ images }) }),
+  quizQuestion: (exclude: number[]) => authed<QuizQuestion>(`/v1/quiz/question?exclude=${exclude.join(',')}`),
+  quizAnswer: (qid: string, choice: number) =>
+    authed<QuizAnswer>('/v1/quiz/answer', { method: 'POST', body: JSON.stringify({ qid, choice }) }),
 
   logout: async () => {
     if (!session) return

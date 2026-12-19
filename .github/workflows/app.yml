@@ -6,11 +6,13 @@ on:
   workflow_dispatch:
 
 jobs:
-  android-debug:
+  android:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -31,17 +33,48 @@ jobs:
       - name: Sync Android
         run: npx cap sync android
 
+      - name: Version (versionName из package.json, versionCode = номер запуска)
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Build APK (debug)
+      # Релизный ключ подписи — один и тот же для всех сборок: новая версия ставится поверх старой,
+      # и этим же ключом подписываются сборки для RuStore. Без секрета собирается debug-версия.
+      - name: Build APK (release, подписанный)
+        if: env.HAS_KEY == 'true'
         working-directory: app/android
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          mkdir -p ../out && cp app/build/outputs/apk/release/app-release.apk "../out/kinokot-$APP_VERSION.apk"
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Build APK (debug — нет ключа подписи)
+        if: env.HAS_KEY != 'true'
+        working-directory: app/android
+        run: |
+          chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          mkdir -p ../out && cp app/build/outputs/apk/debug/app-debug.apk "../out/kinokot-$APP_VERSION-debug.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kinokot-debug-apk
-          path: app/android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 14
+          name: kinokot-apk-${{ env.APP_VERSION }}
+          path: app/out/*.apk
+          retention-days: 30

@@ -57,6 +57,7 @@ class FakeRepo:
         self.accounts: dict[int, dict] = {}
         self.identities: dict[tuple[str, str], int] = {}
         self.sessions: list[dict] = []
+        self.moves: list[tuple[int, int]] = []
 
     async def create_account(self, name=None, avatar_url=None):
         aid = len(self.accounts) + 1
@@ -90,6 +91,12 @@ class FakeRepo:
         owner = self.identities.setdefault((provider, subject), aid)
         if owner != aid:
             raise IdentityTaken(provider)
+
+    async def move_library(self, from_uid, to_uid):
+        self.moves.append((from_uid, to_uid))
+
+    async def ensure_library_user(self, uid, name):
+        pass
 
     async def has_provider(self, aid, provider):
         return any(a == aid and p == provider for (p, _s), a in self.identities.items())
@@ -262,7 +269,7 @@ def test_telegram_denied(env):
 # --- привязка ------------------------------------------------------------------------
 
 def test_guest_links_telegram_then_other_guest_switches(env):
-    svc, _, redis, _ = env
+    svc, repo, redis, _ = env
 
     async def scenario():
         a = await svc.guest(None)
@@ -278,6 +285,8 @@ def test_guest_links_telegram_then_other_guest_switches(env):
         await tg_confirm(redis, f["open_url"])
         res = await svc.poll(f["flow_id"])
         assert res["tokens"]["account_id"] == aid and res["switched_account"] is True
+        # Библиотека: гость A → Telegram (общая с ботом), гость B → в аккаунт A, то есть тоже в Telegram id
+        assert repo.moves == [(-aid, 543028613), (-b["account_id"], 543028613)]
     run(scenario())
 
 

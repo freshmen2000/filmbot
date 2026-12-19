@@ -175,7 +175,9 @@ class AuthService:
             return await self._issue(target, device), False
         if owner is not None:
             if not account["providers"]:
-                # Гость входит в существующий аккаунт: переключаемся на него (данные гостя пока не сливаем).
+                # Гость входит в существующий аккаунт: переключаемся на него и переносим библиотеку гостя.
+                owner_acc = await self.repo.get_account(owner)
+                await self.repo.move_library(-target, (owner_acc or {}).get("telegram_id") or -owner)
                 return await self._issue(owner, device), True
             raise AuthError("identity_taken", 409)
         if ident.provider in account["providers"]:
@@ -185,4 +187,7 @@ class AuthService:
         except IdentityTaken as exc:
             raise AuthError("identity_taken", 409) from exc
         await self.repo.update_profile(target, ident.name, ident.avatar_url)
+        if ident.provider == "telegram" and account["telegram_id"] is None:
+            # Привязали Telegram: библиотека приложения переезжает в общую с ботом.
+            await self.repo.move_library(-target, int(ident.subject))
         return await self._issue(target, device), False
