@@ -12,8 +12,11 @@ cd "$(dirname "$0")"
 [ -d android ] || { echo "Нет папки android/"; exit 1; }
 [ -d android.old ] && { echo "android.old/ уже есть — удалите или переименуйте её"; exit 1; }
 mv android android.old
+# Если что-то пойдёт не так — возвращаем старый проект на место
+trap 'echo "Ошибка — возвращаю старый android/"; rm -rf android; mv android.old android' ERR
 
-docker run --rm -v "$PWD":/app -w /app -e HOME=/tmp node:22 sh -c '
+# CLI Capacitor 9 требует Node 24+
+docker run --rm -v "$PWD":/app -w /app -e HOME=/tmp node:24 sh -c '
   set -e
   npm install -D "@capacitor/cli@^9"
   npm run build
@@ -23,6 +26,9 @@ docker run --rm -v "$PWD":/app -w /app -e HOME=/tmp node:22 sh -c '
   npx cap sync android
   chown -R '"$(id -u):$(id -g)"' package.json package-lock.json node_modules android dist
 '
+
+trap - ERR
+[ -f android/app/build.gradle ] || { echo "android/ не создан — возвращаю старый"; rm -rf android; mv android.old android; exit 1; }
 
 echo
 echo "=== Версии сборки в новом проекте ==="
