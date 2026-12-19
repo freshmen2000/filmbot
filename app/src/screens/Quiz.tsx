@@ -3,6 +3,7 @@ import { Preferences } from '@capacitor/preferences'
 import { api, errorText, imgUrl, type QuizAnswer, type QuizQuestion } from '../api'
 import { useNav } from '../nav'
 import { ErrorBox, Loading } from '../ui'
+import Party, { hasSavedParty } from './Party'
 
 const TOTAL = 10
 const BEST_KEY = 'kinokot.quiz.best'
@@ -34,6 +35,11 @@ export default function Quiz() {
   const prefetch = useRef<Promise<QuizQuestion> | null>(null)
 
   const restored = useRef(false)
+  const [party, setParty] = useState(false)
+
+  useEffect(() => {
+    hasSavedParty().then((yes) => yes && setParty(true))
+  }, [])
 
   useEffect(() => {
     Preferences.get({ key: BEST_KEY }).then(({ value }) => setBest(Number(value) || 0))
@@ -120,6 +126,8 @@ export default function Quiz() {
     void load()
   }
 
+  if (party) return <Party onExit={() => setParty(false)} />
+
   if (phase === 'intro' || phase === 'end') {
     const isNewBest = phase === 'end' && score >= best && score > 0
     return (
@@ -141,8 +149,12 @@ export default function Quiz() {
         )}
         {best > 0 && <p className="muted">Ваш рекорд: {best} из {TOTAL}</p>}
         <button className="btn accent wide" onClick={start}>
-          {phase === 'end' ? 'Сыграть ещё' : 'Начать'}
+          {phase === 'end' ? 'Сыграть ещё' : '🙋 Играть одному'}
         </button>
+        <button className="btn wide party-btn" onClick={() => setParty(true)}>
+          🎉 Компанией на одном телефоне
+        </button>
+        <p className="fine">Скоро: игра с друзьями онлайн — каждый на своём телефоне по коду комнаты.</p>
       </div>
     )
   }

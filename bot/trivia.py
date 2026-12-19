@@ -17,7 +17,7 @@ from .tmdb import TMDB, TMDBError
 
 log = logging.getLogger(__name__)
 
-POOL_KEY = "trivia:pool:v1"
+POOL_KEY = "trivia:pool:v2"  # v2: язык оригинала (для вариантов ответа к отечественному кино)
 POOL_TTL = 86400
 FRAME_BASE = "https://image.tmdb.org/t/p/w780"
 OPTIONS = 4
@@ -64,7 +64,27 @@ def _slim(m: dict) -> dict:
         "rating": round(m.get("vote_average") or 0, 1),
         "votes": m.get("vote_count") or 0,
         "backdrop": m.get("backdrop_path"),
+        "lang": m.get("original_language") or "",
     }
+
+
+# Кино России и СНГ: к нему варианты ответа (режиссёры, актёры, названия) берём из такого же кино.
+CIS_LANGS = {"ru", "uk", "be", "kk", "ky", "uz", "tg", "hy", "ka", "az"}
+ANIMATION = 16
+
+
+def is_cis(f: dict) -> bool:
+    return f.get("lang") in CIS_LANGS
+
+
+def is_animation(f: dict) -> bool:
+    return ANIMATION in (f.get("genres") or [])
+
+
+def kind_word(f: dict, case: str = "nom") -> str:
+    """«фильм» / «мультфильм» в нужном падеже: nom — фильм, gen — фильма, prep — фильме."""
+    base = "мультфильм" if is_animation(f) else "фильм"
+    return base + {"nom": "", "gen": "а", "prep": "е"}[case]
 
 
 async def film_pool(tmdb: TMDB, redis: Redis) -> list[dict]:
@@ -98,6 +118,11 @@ def _label(f: dict, with_year: bool = False) -> str:
 def similar(film: dict, pool: list[dict], k: int = OPTIONS - 1) -> list[dict]:
     """Правдоподобные неправильные варианты: общий жанр и разница в годах не больше 15 лет."""
     others = [f for f in pool if f["id"] != film["id"] and f["title"].lower() != film["title"].lower()]
+    if is_cis(film):
+        # Отечественному фильму — варианты из отечественного кино, иначе ответ угадывается по фамилиям.
+        cis = [f for f in others if is_cis(f)]
+        if len(cis) >= k:
+            others = cis
     close = [f for f in others if set(f["genres"]) & set(film["genres"])
              and abs((f["year"] or 0) - (film["year"] or 0)) <= 15]
     picked = random.sample(close, min(k, len(close)))
@@ -121,10 +146,43 @@ def _title_options(film: dict, pool: list[dict]) -> tuple[list[str], int]:
     return _shuffle(_label(film, with_year), [_label(w, with_year) for w in wrong])
 
 
-def _mask(text: str, *titles: str) -> str:
+_STOP = {"фильм", "часть", "глава", "история", "новый", "новая", "the", "and", "part", "chapter", "movie"}
+_WORD = re.compile(r"[0-9A-Za-zА-Яа-яЁё]+")
+
+
+def _stems(*texts: str) -> set[str]:
+    """Начала значимых слов (5 букв): «Человек-паук» → {«челов», «паук»} — ловят «Человека-паука»."""
+    out = set()
+    for t in texts:
+        for w in _WORD.findall((t or "").lower().replace("ё", "е")):
+            if len(w) >= 4 and w not in _STOP:
+                out.add(w[:5])
+    return out
+
+
+def _mask(text: str, *titles: str, names: tuple[str, ...] = ()) -> str:
+    """Прячем название целиком и любые слова, начинающиеся как слова названия или имена героев."""
     for title in sorted({t for t in titles if t and len(t) >= 3}, key=len, reverse=True):
         text = re.sub(re.escape(title), "«…»", text, flags=re.I)
-    return text
+    stems = _stems(*titles, *names)
+    if not stems:
+        return text
+
+    def hide(m: re.Match) -> str:
+        w = m.group(0).lower().replace("ё", "е")
+        return "…" if len(w) >= 4 and any(w.startswith(st) for st in stems) else m.group(0)
+
+    return _WORD.sub(hide, text)
+
+
+def _leaks(text: str, *titles: str) -> bool:
+    words = [w.lower().replace("ё", "е") for w in _WORD.findall(text)]
+    return any(w.startswith(st) for st in _stems(*titles) for w in words if len(w) >= 4)
+
+
+def _characters(d: dict, n: int = 5) -> tuple[str, ...]:
+    """Имена главных героев («Питер Паркер / Человек-паук») — тоже подсказка, их прячем в описании."""
+    return tuple(c.get("character") or "" for c in d.get("credits", {}).get("cast", [])[:n])
 
 
 def _cut(text: str, limit: int) -> str:
@@ -165,7 +223,7 @@ async def q_overview(film: dict, pool: list[dict], tmdb: TMDB) -> Question | Non
     overview = d.get("overview") or ""
     if len(overview) < 80:
         return None
-    text = _cut(_mask(overview, film["title"], film["original_title"]), 230)
+    text = _cut(_mask(overview, film["title"], film["original_title"], names=_characters(d)), 230)
     options, correct = _title_options(film, pool)
     return Question("overview", f"Угадай фильм по описанию: {text}", options, correct, _explain(film, d), film["id"])
 
@@ -173,7 +231,7 @@ async def q_overview(film: dict, pool: list[dict], tmdb: TMDB) -> Question | Non
 async def q_tagline(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
     d = await tmdb.movie(film["id"])
     tagline = (d.get("tagline") or "").strip()
-    if len(tagline) < 8 or film["title"].lower() in tagline.lower():
+    if len(tagline) < 8 or _leaks(tagline, film["title"], film["original_title"]):
         return None
     options, correct = _title_options(film, pool)
     return Question("tagline", f"У какого фильма слоган «{_cut(tagline, 200)}»?", options, correct,
@@ -189,7 +247,7 @@ async def q_year(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
     while len(wrong) < 3:
         wrong.append(str(year - 7 - len(wrong)))
     options, correct = _shuffle(str(year), wrong)
-    return Question("year", f"В каком году вышел фильм «{film['title']}»?", options, correct,
+    return Question("year", f"В каком году вышел {kind_word(film)} «{film['title']}»?", options, correct,
                     _explain(film), film["id"])
 
 
@@ -210,7 +268,8 @@ async def q_director(film: dict, pool: list[dict], tmdb: TMDB) -> Question | Non
     if len(wrong) < 3:
         return None
     options, correct = _shuffle(director, wrong[:3])
-    return Question("director", f"Кто режиссёр фильма «{film['title']}» ({film['year']})?", options, correct,
+    return Question("director", f"Кто режиссёр {kind_word(film, 'gen')} «{film['title']}» ({film['year']})?",
+                    options, correct,
                     _explain(film, d), film["id"])
 
 
@@ -230,8 +289,14 @@ async def q_actor(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
     if len(wrong) < 3:
         return None
     options, correct = _shuffle(right, wrong[:3])
-    return Question("actor", f"Кто из этих актёров снимался в фильме «{film['title']}»?", options, correct,
-                    _explain(film, d) + f". В главных ролях: {', '.join(cast)}"[:200], film["id"])
+    if is_animation(film):
+        # В мультфильмах актёры не снимаются, а озвучивают героев.
+        text = f"Кто из этих актёров озвучивал героя мультфильма «{film['title']}»?"
+        explain = _explain(film, d) + f". Роли озвучивали: {', '.join(cast)}"
+    else:
+        text = f"Кто из этих актёров снимался в фильме «{film['title']}»?"
+        explain = _explain(film, d) + f". В главных ролях: {', '.join(cast)}"
+    return Question("actor", text, options, correct, _cut(explain, 200), film["id"])
 
 
 async def q_rating(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
@@ -250,6 +315,8 @@ async def q_rating(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
 
 async def q_who(film: dict, pool: list[dict], tmdb: TMDB) -> Question | None:
     """«Кто это?» — официальный портрет актёра из TMDB и 4 имени (того же пола)."""
+    if is_animation(film):
+        return None  # у мультфильма в титрах — актёры озвучки, их лица в кадре не появляются
     d = await tmdb.movie(film["id"])
     cast = [c for c in d.get("credits", {}).get("cast", [])[:4] if c.get("profile_path") and c.get("name")]
     if not cast:

@@ -229,3 +229,27 @@ h2, h3 { margin: 0 0 4px; }
 .sugg-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sugg-text b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sugg-text small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* КиноКвиз компанией */
+.party-btn { background: linear-gradient(135deg, #7b4dff, #2aabee); }
+.player-row { display: flex; align-items: center; gap: 10px; }
+.player-row input {
+  flex: 1; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; color: var(--text);
+  padding: 10px 12px; font-size: 16px; outline: none;
+}
+.player-row input:focus { border-color: var(--accent); }
+.dot { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; }
+.mini-board { display: flex; flex-wrap: wrap; gap: 6px; }
+.mini-board span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 13px; color: var(--muted); }
+.mini-board span.on { color: var(--text); background: var(--card); border-width: 2px; }
+.handoff {
+  display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
+  border: 2px solid; border-radius: 22px; padding: 36px 20px; margin-top: 16px; background: var(--card);
+}
+.handoff h1 { font-size: 36px; }
+.turn-name { display: flex; justify-content: space-between; align-items: center; font-size: 20px; font-weight: 800; }
+.timer { min-width: 44px; text-align: center; background: var(--card); border-radius: 12px; padding: 4px 10px; color: var(--text); }
+.timer.hot { background: #5a1f1f; color: #ffb3b3; }
+.board { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+.board-row { display: grid; grid-template-columns: 32px 1fr auto auto; gap: 10px; align-items: center; text-align: left; }
+.board-row .pts { color: var(--accent); font-size: 18px; min-width: 36px; text-align: right; }
