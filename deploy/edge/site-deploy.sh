@@ -32,8 +32,9 @@ ssh "$VPS" "rm -rf /tmp/kinokot-deploy && mkdir -p /tmp/kinokot-deploy"
 scp -q -r "$tmp/site" "$tmp/Caddyfile" "$VPS:/tmp/kinokot-deploy/"
 ssh "$VPS" 'set -e
   sudo mkdir -p /var/log/caddy /var/www/kinokot
-  sudo chown caddy:caddy /var/log/caddy
-  sudo caddy validate --adapter caddyfile --config /tmp/kinokot-deploy/Caddyfile >/dev/null
+  sudo caddy validate --adapter caddyfile --config /tmp/kinokot-deploy/Caddyfile >/dev/null 2>&1
+  # validate запускается от root и может создать файл журнала — отдаём его пользователю caddy
+  sudo chown -R caddy:caddy /var/log/caddy
   sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak
   sudo install -m 644 /tmp/kinokot-deploy/Caddyfile /etc/caddy/Caddyfile
   sudo cp -r /tmp/kinokot-deploy/site/. /var/www/kinokot/
