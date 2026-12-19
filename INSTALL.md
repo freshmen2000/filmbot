@@ -1,27 +1,32 @@
-# КиноКот v3.6 (сервер) + приложение v1.3
+# КиноКот v3.7 (сервер) + приложение v1.4 — подготовка к RuStore
 
-Новое:
-- Английский интерфейс: Профиль → Язык. Фильмы, жанры, опрос и вопросы квиза тоже на английском. Бот остаётся русским.
-- Онлайн-квиз по коду комнаты: Квиз → «🌐 Онлайн с друзьями». 4 буквы, до 10 игроков, 20 с на вопрос, очки за скорость,
-  таблица после каждого вопроса, реванш. Работает из любой сети, гости тоже могут играть.
-- Уведомления раз в 2–3 дня в 19–20 ч: «Фильм на вечер» по вашему вкусу, «N лет назад вышел …», приглашение в квиз.
-  Нажатие открывает фильм или квиз. Включаются в Профиле. Уведомления локальные, без Google push.
-
-## 1. Сервер (devbox)
+## 1. Код (devbox)
     cd ~/filmbot
-    unzip -o ~/kinokot-v3.6-app-v1.3.zip -d /tmp/k && cp -r /tmp/k/kinokot-v3.6-app-v1.3/. . && rm -rf /tmp/k
+    unzip -o ~/kinokot-v3.7-app-v1.4.zip -d /tmp/k && cp -r /tmp/k/kinokot-v3.7-app-v1.4/. . && rm -rf /tmp/k
+    git rm -q app/add-notifications.sh app/upgrade-android9.sh
+    sed -i 's/"--proxy-headers"\]/"--proxy-headers", "--no-access-log"]/' docker-compose.yml
+    sed -i 's/"version": "1.3.0"/"version": "1.4.0"/' app/package.json
+    python3 app/android-hardening.py
+
+## 2. VK ID
+id.vk.ru/business/go → создать приложение, платформа «Web»:
+- базовый домен: xn--h1adblfb2a.xn--p1ai
+- доверенный Redirect URL: https://xn--h1adblfb2a.xn--p1ai/v1/auth/callback/vk
+В .env: VK_CLIENT_ID=<ID приложения> (ID публичный, защищённого ключа не нужно — PKCE).
+
     docker compose up -d --build bot api
-    curl -s https://xn--h1adblfb2a.xn--p1ai/health
+    sleep 5; curl -s https://xn--h1adblfb2a.xn--p1ai/v1/auth/providers
 
-## 2. Плагин уведомлений и версия 1.3.0 (один раз)
-    ./app/add-notifications.sh
-Скрипт ставит @capacitor/local-notifications той же версии, что ваш Capacitor, и меняет версию в package.json на 1.3.0.
+## 3. Сайт: главная, /privacy, /delete
+Заполните deploy/edge/site.env (ФИО и почта для пользователей — они будут на сайте), затем:
 
-## 3. Сборка APK
-    git add -A && git commit -m "v3.6 / app 1.3: English, online quiz, notifications" && git push
-GitHub Actions соберёт kinokot-apk-1.3.0. Установите поверх старой версии.
+    ./deploy/edge/site-deploy.sh
 
-## Проверка
-- Профиль → English: интерфейс и карточки фильмов на английском. Русский — так же обратно.
-- Квиз → Онлайн с друзьями → Создать комнату. На втором телефоне: Войти по коду.
-- При первом запуске Android спросит разрешение на уведомления. Первое придёт через 2–3 дня вечером.
+## 4. Сторож «дом недоступен»
+    ./deploy/edge/watchdog/install.sh
+Должно прийти сообщение в Telegram от бота.
+
+## 5. APK 1.4.0
+    git add -A && git commit -m "v3.7 / app 1.4: VK ID, сайт, privacy, сторож" && git push
+
+Текст карточки, чек-лист и список скриншотов для RuStore — docs/rustore.md.

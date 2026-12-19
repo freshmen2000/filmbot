@@ -4,24 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>КиноКот — фильмы под настроение</title>
-<meta name="description" content="КиноКот: подбор фильмов обычными словами, поиск по кадру, киноквизы с друзьями.">
+<meta name="description" content="КиноКот: подбор фильмов обычными словами, поиск по кадру, киноквизы с друзьями онлайн.">
 <link rel="icon" href="/icon-192.png">
-<style>
-  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; text-align:center;
-         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#14161c; color:#f1f1f4; }
-  .card { max-width:420px; padding:32px 24px; }
-  img { width:128px; height:128px; border-radius:32px; box-shadow:0 8px 32px rgba(120,60,255,.3); }
-  h1 { margin:20px 0 8px; }
-  p { color:#a9adb8; line-height:1.5; }
-  a { color:#ffb347; }
-</style>
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="card">
-  <img src="/icon-192.png" alt="КиноКот">
-  <h1>КиноКот</h1>
-  <p>Фильмы под настроение, поиск по кадру и киноквизы с друзьями.<br>Приложение и веб-версия скоро здесь 🐈</p>
-  <p>А пока — бот в Telegram: <a href="https://t.me/KinoKot4u_bot">@KinoKot4u_bot</a></p>
+<div class="wrap">
+  <section class="hero">
+    <img src="/icon-192.png" alt="КиноКот">
+    <h1>КиноКот</h1>
+    <p>Подскажет, что посмотреть сегодня: по настроению, по описанию обычными словами или по одному кадру из фильма.</p>
+    <div class="cta">
+      <a class="btn accent" href="__RUSTORE_URL__">Скачать в RuStore</a>
+      <a class="btn" href="https://t.me/KinoKot4u_bot">Бот в Telegram</a>
+    </div>
+  </section>
+
+  <div class="grid">
+    <div class="card"><h3>🔎 Поиск обычными словами</h3><p>«Комедия на вечер с друзьями», «фильмы как Интерстеллар», «лучшее у Нолана».</p></div>
+    <div class="card"><h3>🎭 Под настроение</h3><p>Пять коротких вопросов — и подборка под вечер, компанию и время.</p></div>
+    <div class="card"><h3>📷 По кадру</h3><p>Пришлите скриншот — КиноКот попробует узнать фильм.</p></div>
+    <div class="card"><h3>🧠 КиноКвиз</h3><p>Один, компанией на одном телефоне или онлайн с друзьями по коду комнаты.</p></div>
+    <div class="card"><h3>🎬 Мои фильмы</h3><p>«Хочу посмотреть», оценки и статистика. Общий список с ботом в Telegram.</p></div>
+    <div class="card"><h3>🌍 Русский и English</h3><p>Язык интерфейса и описаний фильмов переключается в профиле.</p></div>
+  </div>
+
+  <footer>
+    <a href="/privacy">Политика конфиденциальности</a>
+    <a href="/delete">Удаление аккаунта</a>
+    <a href="mailto:__CONTACT_EMAIL__">__CONTACT_EMAIL__</a>
+    <span>Данные о фильмах — <a href="https://www.themoviedb.org/">TMDB</a>. Продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.</span>
+  </footer>
 </div>
 </body>
 </html>

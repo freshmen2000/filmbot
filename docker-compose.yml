@@ -56,7 +56,7 @@ services:
     image: kinokot:dev          # тот же образ, что у бота
     container_name: filmbot-api
     restart: unless-stopped
-    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers"]
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--no-access-log"]
     env_file: .env
     environment:
       DATABASE_URL: postgresql://kinokot:${POSTGRES_PASSWORD}@postgres:5432/kinokot

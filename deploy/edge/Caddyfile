@@ -31,10 +31,10 @@ xn--h1adblfb2a.xn--p1ai {
 		reverse_proxy 127.0.0.1:8090
 	}
 
-	# Сайт (пока — страница-заглушка) лежит прямо на VPS и работает, даже когда дом недоступен
+	# Сайт (главная, /privacy, /delete) лежит прямо на VPS и работает, даже когда дом недоступен
 	handle {
 		root * /var/www/kinokot
-		try_files {path} /index.html
+		try_files {path} {path}.html /index.html
 		file_server
 	}
 
@@ -47,7 +47,13 @@ xn--h1adblfb2a.xn--p1ai {
 		}
 	}
 
-	log
+	# Журнал запросов (IP, время, адрес) — не дольше 30 дней, как обещано в политике конфиденциальности
+	log {
+		output file /var/log/caddy/kinokot-access.log {
+			roll_size 20MiB
+			roll_keep_for 720h
+		}
+	}
 }
 
 www.xn--h1adblfb2a.xn--p1ai {

@@ -1,0 +1,10 @@
+[Unit]
+Description=KinoKot: проверка раз в минуту
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

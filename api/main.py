@@ -117,7 +117,7 @@ def create_app(service: AuthService | None = None, redis=None, cors_origins: lis
             await close()
 
     docs = os.getenv("API_DOCS") == "1"
-    app = FastAPI(title="KinoKot API", version="3.6.0", lifespan=lifespan,
+    app = FastAPI(title="KinoKot API", version="3.7.0", lifespan=lifespan,
                   docs_url="/docs" if docs else None, redoc_url=None, openapi_url="/openapi.json" if docs else None)
     origins = cors_origins if cors_origins is not None else [
         o.strip() for o in os.getenv("API_CORS_ORIGINS", "https://localhost,capacitor://localhost,"

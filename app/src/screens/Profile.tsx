@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { errorText, type Me, type Provider } from '../api'
+import { api, errorText, type Me, type Provider } from '../api'
 import { useAuth } from '../auth'
 import { useLoginFlow } from '../flow'
 import { oauthBlocked, PROVIDER_LABEL, WaitingCard } from './Login'
@@ -33,7 +33,15 @@ export default function Profile({ me }: { me: Me }) {
     { key: 'en', label: 'English' },
   ]
 
-  const missing = ALL.filter((p) => !me.providers.includes(p))
+  // Привязать можно только то, что включено на сервере (например, VK ID — когда задан VK_CLIENT_ID)
+  const [available, setAvailable] = useState<Provider[]>(['telegram'])
+  useEffect(() => {
+    api
+      .providers()
+      .then((list) => setAvailable(ALL.filter((p) => list.includes(p))))
+      .catch(() => undefined)
+  }, [])
+  const missing = available.filter((p) => !me.providers.includes(p))
   const name = me.display_name || (me.guest ? t('Гость') : t('Киноман'))
 
   const onDelete = async () => {

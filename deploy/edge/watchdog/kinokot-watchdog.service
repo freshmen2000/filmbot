@@ -1,0 +1,6 @@
+[Unit]
+Description=KinoKot: проверка, что домашний API отвечает
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kinokot-watchdog

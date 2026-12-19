@@ -33,6 +33,9 @@ jobs:
       - name: Sync Android
         run: npx cap sync android
 
+      - name: Manifest (без облачных копий и точных будильников)
+        run: python3 android-hardening.py
+
       - name: Version (versionName из package.json, versionCode = номер запуска)
         run: |
           VERSION=$(node -p "require('./package.json').version")

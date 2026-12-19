@@ -2,7 +2,7 @@
 
 Документация:
   Яндекс ID — https://yandex.ru/dev/id/doc/ru/ (authorize, token, login.yandex.ru/info)
-  VK ID     — https://id.vk.com/about/business/go/docs (OAuth 2.1: authorize, oauth2/auth, oauth2/user_info)
+  VK ID     — https://id.vk.ru/about/business/go/docs (OAuth 2.1: authorize, oauth2/auth, oauth2/user_info)
 Оба провайдера — российские, ходим к ним напрямую, без прокси.
 """
 from urllib.parse import urlencode
@@ -56,9 +56,9 @@ class YandexProvider:
 
 class VKProvider:
     name = "vk"
-    AUTHORIZE = "https://id.vk.com/authorize"
-    TOKEN = "https://id.vk.com/oauth2/auth"
-    INFO = "https://id.vk.com/oauth2/user_info"
+    AUTHORIZE = "https://id.vk.ru/authorize"
+    TOKEN = "https://id.vk.ru/oauth2/auth"
+    INFO = "https://id.vk.ru/oauth2/user_info"
 
     def __init__(self, client_id: str, http: httpx.AsyncClient):
         self.client_id, self.http = client_id, http
