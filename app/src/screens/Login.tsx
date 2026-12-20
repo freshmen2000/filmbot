@@ -28,6 +28,12 @@ export function WaitingCard({ w, onCancel }: { w: Waiting; onCancel: () => void 
       ) : (
         <p>{t('Подтвердите вход на странице {p} и вернитесь в приложение.', { p: PROVIDER_LABEL[w.provider] })}</p>
       )}
+      {/* В браузере всплывающее окно могут заблокировать — даём ссылку, которую человек откроет сам */}
+      {Capacitor.getPlatform() === 'web' && w.url && (
+        <a className="btn accent" href={w.url} target="_blank" rel="noopener">
+          {w.provider === 'telegram' ? t('Открыть Telegram') : t('Открыть страницу входа')}
+        </a>
+      )}
       <div className="spinner" aria-label={t('Ждём подтверждения')} />
       <button className="btn ghost" onClick={onCancel}>
         {t('Отмена')}

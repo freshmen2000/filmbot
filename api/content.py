@@ -39,6 +39,7 @@ from bot.trivia import Question, make_question
 from bot.ui import COUNTRIES, GENRES, compact, year_of
 from bot.vision import MAYBE, SURE, Vision, VisionError, index_stats, search_frames
 
+from .match import MatchStore, build_match_router
 from .rooms import RoomStore, build_rooms_router
 
 log = logging.getLogger("kinokot.api.content")
@@ -701,6 +702,51 @@ def build_router(deps: ContentDeps, account_required, account_optional) -> APIRo
         return await deps.db.pool.fetchval("SELECT display_name FROM app_accounts WHERE id = $1", aid)
 
     r.include_router(build_rooms_router(RoomStore(deps.redis, room_question), name_of, account_required, proxied))
+
+    # --- «Что смотрим вместе» ----------------------------------------------------------
+
+    async def match_deck(source: str, genre: int | None, members: list[int], lang: str) -> list[dict]:
+        """Колода для свайпов: из «Хочу посмотреть» всех участников или из популярного (по жанру)."""
+        deck: list[dict] = []
+        seen: set[int] = set()
+        if source == "watchlist":
+            ids: list[int] = []
+            for aid in members:
+                rows = await deps.db.pool.fetch(
+                    "SELECT tmdb_id FROM user_movies WHERE user_id = $1 AND status = 'want'", await library_uid(aid))
+                ids += [x["tmdb_id"] for x in rows]
+            random.shuffle(ids)
+            for mid in dict.fromkeys(ids):
+                if len(deck) >= 30:
+                    break
+                try:
+                    m = await deps.tmdb.movie(mid)
+                except TMDBError:
+                    continue
+                if genre and genre not in [g["id"] for g in m.get("genres", [])]:
+                    continue
+                deck.append(item(m))
+                seen.add(mid)
+        filler: list[dict] = []
+        if len(deck) < 10:  # мало общих «хочу посмотреть» — добираем хорошими популярными
+            params = {"sort_by": "popularity.desc", "vote_count.gte": 500, "vote_average.gte": 6.5,
+                      "include_adult": "false"}
+            if genre:
+                params["with_genres"] = str(genre)
+            pages = random.sample(range(1, 8), 3)
+            for page in pages:
+                try:
+                    data = await deps.tmdb.discover(params, page)
+                except TMDBError:
+                    continue
+                for m in data.get("results", []):
+                    if m["id"] not in seen and m.get("poster_path"):
+                        filler.append(item(m))
+                        seen.add(m["id"])
+        random.shuffle(filler)
+        return (deck + filler)[:30]
+
+    r.include_router(build_match_router(MatchStore(deps.redis, match_deck), name_of, account_required, proxied))
 
     @r.get("/meta")
     async def meta():

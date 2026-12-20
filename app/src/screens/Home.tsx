@@ -41,6 +41,9 @@ export default function Home() {
         <button className="quick-btn" onClick={() => push({ kind: 'frames' })}>
           <span>📷</span>{t('По кадру')}
         </button>
+        <button className="quick-btn" onClick={() => push({ kind: 'match' })}>
+          <span>🍿</span>{t('Вместе')}
+        </button>
       </div>
       {recapSeason() && (
         <button className="recap-banner" onClick={() => push({ kind: 'recap', year: recapYear() })}>

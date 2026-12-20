@@ -152,6 +152,23 @@ export interface Room {
   reveal: { correct: number; explain: string; movie_id: number; next_in: number } | null
 }
 
+export interface MatchRoom {
+  code: string
+  phase: 'lobby' | 'swiping'
+  source: 'popular' | 'watchlist'
+  genre: number | null
+  is_host: boolean
+  joined: boolean
+  total: number
+  players: { id: number; name: string; host: boolean; active: boolean; progress: number; done: boolean }[]
+  deck: Item[]
+  my_pos: number
+  my_likes: number[]
+  matches: Item[]
+  all_done: boolean
+  ranking: { movie: Item; likes: number; of: number }[]
+}
+
 export interface DigestItem {
   date: string
   kind: 'pick' | 'anniversary' | 'quiz' | 'recap'
@@ -223,6 +240,7 @@ const ERRORS: Record<string, string> = {
   question_closed: 'Вопрос уже закрыт.',
   not_in_room: 'Вы не в этой комнате.',
   room_busy: 'Сервер занят, попробуйте ещё раз.',
+  nothing_found: 'Ничего не нашлось.',
 }
 
 export function errorText(e: unknown): string {
@@ -358,6 +376,16 @@ export const api = {
   roomLeave: (code: string) => authed<{ ok: boolean }>(`/v1/rooms/${encodeURIComponent(code)}/leave`, { method: 'POST' }),
   roomKick: (code: string, player: number) =>
     authed<Room>(`/v1/rooms/${encodeURIComponent(code)}/kick`, { method: 'POST', body: JSON.stringify({ player }) }),
+
+  matchCreate: (source: string, genre: number | null, name?: string) =>
+    authed<MatchRoom>('/v1/match', { method: 'POST', body: JSON.stringify({ source, genre, name: name || null }) }),
+  matchJoin: (code: string, name?: string) =>
+    authed<MatchRoom>(`/v1/match/${encodeURIComponent(code)}/join`, { method: 'POST', body: JSON.stringify({ name: name || null }) }),
+  match: (code: string) => authed<MatchRoom>(`/v1/match/${encodeURIComponent(code)}`),
+  matchStart: (code: string) => authed<MatchRoom>(`/v1/match/${encodeURIComponent(code)}/start`, { method: 'POST' }),
+  matchSwipe: (code: string, movie_id: number, like: boolean) =>
+    authed<MatchRoom>(`/v1/match/${encodeURIComponent(code)}/swipe`, { method: 'POST', body: JSON.stringify({ movie_id, like }) }),
+  matchLeave: (code: string) => authed<{ ok: boolean }>(`/v1/match/${encodeURIComponent(code)}/leave`, { method: 'POST' }),
 
   recap: (year: number) => authed<{ year: number; films: number; slides: string[] }>(`/v1/recap/${year}`),
 

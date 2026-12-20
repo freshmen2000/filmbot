@@ -10,6 +10,7 @@ import Movie from './screens/Movie'
 import Person from './screens/Person'
 import Profile from './screens/Profile'
 import Quiz from './screens/Quiz'
+import Match from './screens/Match'
 import Recap, { recapYear } from './screens/Recap'
 import Results from './screens/Results'
 import Search from './screens/Search'
@@ -34,6 +35,8 @@ function PageView({ page }: { page: Page }) {
       return <Mood />
     case 'frames':
       return <Frames />
+    case 'match':
+      return <Match />
     case 'recap':
       return <Recap year={page.year} />
     case 'results':

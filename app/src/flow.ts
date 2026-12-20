@@ -10,6 +10,7 @@ export interface Waiting {
   provider: Provider
   code: string | null
   expiresAt: number
+  url?: string
 }
 
 /** Открыть ссылку входа: Telegram — сразу в приложении Telegram, Яндекс/VK — во встроенной вкладке браузера. */
@@ -86,7 +87,7 @@ export function useLoginFlow(onDone: (t: Tokens, switched: boolean) => Promise<v
     try {
       const flow = await api.startFlow(provider, link)
       flowRef.current = flow
-      setWaiting({ provider, code: flow.confirm_code, expiresAt: Date.now() + flow.expires_in * 1000 })
+      setWaiting({ provider, code: flow.confirm_code, expiresAt: Date.now() + flow.expires_in * 1000, url: flow.open_url })
       await openLogin(provider, flow.open_url)
     } catch (e) {
       stop()

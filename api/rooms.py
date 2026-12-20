@@ -31,15 +31,16 @@ def points_for(seconds: float) -> int:
 class RoomStore:
     """Комнаты в Redis. make_question(used, lang) → dict вопроса (с правильным ответом) или None."""
 
+    PREFIX = "room"
+
     def __init__(self, redis, make_question: Callable[[list[int], str], Awaitable[dict | None]],
                  now: Callable[[], float] = time.time):
         self.redis, self.make_question, self.now = redis, make_question, now
 
     # --- хранение -----------------------------------------------------------------------
 
-    @staticmethod
-    def _key(code: str) -> str:
-        return f"room:{code}"
+    def _key(self, code: str) -> str:
+        return f"{self.PREFIX}:{code}"
 
     async def load(self, code: str) -> dict | None:
         raw = await self.redis.get(self._key(code))
@@ -51,15 +52,15 @@ class RoomStore:
     async def _lock(self, code: str, wait: bool = True) -> str | None:
         token = secrets.token_hex(8)
         for _ in range(60 if wait else 1):
-            if await self.redis.set(f"room:lock:{code}", token, nx=True, px=15000):
+            if await self.redis.set(f"{self.PREFIX}:lock:{code}", token, nx=True, px=15000):
                 return token
             if wait:
                 await asyncio.sleep(0.05)
         return None
 
     async def _unlock(self, code: str, token: str) -> None:
-        if await self.redis.get(f"room:lock:{code}") == token:
-            await self.redis.delete(f"room:lock:{code}")
+        if await self.redis.get(f"{self.PREFIX}:lock:{code}") == token:
+            await self.redis.delete(f"{self.PREFIX}:lock:{code}")
 
     async def _mutate(self, code: str, fn, wait: bool = True):
         """Загрузить комнату под блокировкой, применить fn(room) (может быть async), сохранить."""
